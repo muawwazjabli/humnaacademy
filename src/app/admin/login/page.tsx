@@ -28,10 +28,6 @@ function LoginFormContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Forgot password view state
-  const [forgotMode, setForgotMode] = useState(false);
-  const [resetMessage, setResetMessage] = useState<string | null>(null);
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -93,12 +89,10 @@ function LoginFormContent() {
             </div>
             <div>
               <h1 className="font-serif text-2xl font-bold text-gray-900 dark:text-white">
-                {forgotMode ? "Reset Admin Password" : "Administrator Sign In"}
+                Administrator Sign In
               </h1>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                {forgotMode
-                  ? "Enter your registered administrator email to receive a password reset link."
-                  : "Authorized personnel only. Protected by Firebase Authentication & RBAC."}
+                Authorized personnel only. Protected by Firebase Authentication &amp; RBAC.
               </p>
             </div>
           </div>
@@ -110,35 +104,7 @@ function LoginFormContent() {
             </div>
           )}
 
-          {resetMessage && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-xs flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{resetMessage}</span>
-            </div>
-          )}
-
-          {forgotMode ? (
-            <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2 text-amber-950 dark:text-amber-200">
-                <p className="font-bold text-sm">Admin Password Reset</p>
-                <p className="leading-relaxed">
-                  Email-based self-service password resets are disabled for template security. Contact your Super Admin or run <code className="font-mono">node scripts/setup-admin.mjs</code> locally to reset administrator credentials securely.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotMode(false);
-                  setError(null);
-                  setResetMessage(null);
-                }}
-                className="w-full text-center text-xs font-semibold text-brand-emerald dark:text-brand-gold hover:underline pt-1"
-              >
-                Back to Sign In
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-200 block">
                   Email Address
@@ -194,16 +160,9 @@ function LoginFormContent() {
                   <span>Keep me signed in (7 days)</span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotMode(true);
-                    setError(null);
-                  }}
-                  className="font-semibold text-brand-emerald dark:text-brand-gold hover:underline"
-                >
-                  Forgot Password?
-                </button>
+                <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                  Forgot password? Contact Super Admin.
+                </span>
               </div>
 
               <button
@@ -215,7 +174,6 @@ function LoginFormContent() {
                 <span>{loading ? "Signing In..." : "Sign In to Admin Panel"}</span>
               </button>
             </form>
-          )}
         </div>
 
         <p className="text-center text-[11px] text-brand-cream/60">

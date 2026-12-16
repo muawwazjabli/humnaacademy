@@ -45,5 +45,9 @@ Because GitHub, Vercel Account Settings, and Firebase Console IAM/Security setti
    - Upgrade project to **Blaze** (pay-as-you-go; demo/low traffic stays near \$0/month), enable **Scheduled Firestore Backups / Point-in-Time Recovery (PITR)**, and set a monthly **Budget Alert** (e.g., \$5 / \$10).
 5. **GitHub Repository Security (`Settings > Code security / Branches`):**
    - Enable **Branch Protection** on `main` (require PR / status checks before force-push).
-   - Enable **Dependabot Alerts & Security Updates** and **GitHub Secret Scanning / Push Protection**.
-   - Confirm repository visibility preference (Public template vs Private academy repo).
+   - Enable **Dependabot Alerts & Security Updates** and confirm **GitHub Secret Scanning / Push Protection**.
+   - Confirm final repository visibility preference (Public template vs Private academy repo).
+6. **Vercel Dashboard (`Project Settings` & Billing):**
+   - Resolve the Vercel billing-address / invoice warning and choose **Hobby vs Pro** plan tier.
+   - Enable **Vercel Web Analytics & Speed Insights**.
+   - Review Serverless Function region (consider moving closer to primary Firebase/student regions such as `fra1` or `lhr1` instead of default `iad1` for lower latency).

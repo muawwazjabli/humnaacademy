@@ -57,6 +57,7 @@ export async function seedOrResetDemoDataset(token?: string, forceReset = true):
       isSample: true,
       isDemo: true,
       status: "published",
+      published: true,
       displayOrder: 1,
       createdAt: now,
       updatedAt: now,
@@ -319,6 +320,45 @@ export async function seedOrResetDemoDataset(token?: string, forceReset = true):
       createdAt: now,
     },
     "pmsg-demo-1",
+    token
+  );
+
+  // Also ensure a visible Sample Female Teacher card is available for Female Teachers filter
+  await setDocument(
+    "teachers",
+    {
+      id: "teacher-female-sample",
+      name: "Ustazah Maryam (Sample)",
+      englishName: "Ustazah Maryam (Sample)",
+      urduName: "استاذہ مریم (نمونہ)",
+      gender: "Female",
+      title: "Sample Female Quran & Qaida Instructress",
+      bio: "Sample female instructor profile demonstrating sister & children classes. Replace with your verified female teacher in Admin > Teachers.",
+      qualifications: [
+        "Sample Alimah & Tajweed Ijazah (Demo Profile)",
+        "4+ Years Children & Sisters Online Teaching (Sample)",
+      ],
+      experienceYears: "4 Years (Sample)",
+      specialization: ["Noorani Qaida", "Nazra for Children", "Tajweed for Sisters"],
+      languages: ["English", "Urdu"],
+      availability: "Mon, Tue, Thu • 03:00 PM - 08:00 PM PKT",
+      availabilitySlots: [
+        { day: "Mon", startTime: "15:00", endTime: "20:00" },
+        { day: "Tue", startTime: "15:00", endTime: "20:00" },
+        { day: "Thu", startTime: "15:00", endTime: "20:00" },
+      ],
+      timezone: "Asia/Karachi",
+      photoConsent: false,
+      isPlaceholder: true,
+      isSample: true,
+      isDemo: false,
+      status: "published",
+      published: true,
+      displayOrder: 2,
+      createdAt: now,
+      updatedAt: now,
+    },
+    "teacher-female-sample",
     token
   );
 

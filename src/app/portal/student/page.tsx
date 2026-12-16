@@ -633,7 +633,7 @@ export default function StudentPortalPage() {
                   <Video className="w-4 h-4" />
                   Join Class Now
                 </a>
-              ) : (
+              ) : !isDemoSession && !isAdminPreview ? (
                 <button
                   type="button"
                   onClick={() => setLeaveModalOpen(true)}
@@ -642,7 +642,7 @@ export default function StudentPortalPage() {
                   <Calendar className="w-4 h-4" />
                   Submit Absence Notice
                 </button>
-              )}
+              ) : null}
             </div>
 
             {/* Class Schedule Card */}
@@ -654,12 +654,18 @@ export default function StudentPortalPage() {
                     Class Schedule & Timing (کلاس کی ٹائمنگ اور شیڈول)
                   </h2>
                 </div>
-                <button
-                  onClick={() => setLeaveModalOpen(true)}
-                  className="px-3 py-1.5 rounded-xl border border-brand-emerald text-brand-emerald dark:text-brand-gold font-bold text-xs hover:bg-brand-cream/30"
-                >
-                  Request Leave / Reschedule
-                </button>
+                {!isDemoSession && !isAdminPreview ? (
+                  <button
+                    onClick={() => setLeaveModalOpen(true)}
+                    className="px-3 py-1.5 rounded-xl border border-brand-emerald text-brand-emerald dark:text-brand-gold font-bold text-xs hover:bg-brand-cream/30"
+                  >
+                    Request Leave / Reschedule
+                  </button>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold">
+                    Demo View (Read-Only)
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1058,17 +1064,23 @@ export default function StudentPortalPage() {
                           </span>
                           <p className="text-gray-800 dark:text-gray-200 font-medium">{report.homeworkTask}</p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleHomeworkDone(report.id, !report.homeworkDoneByParent)}
-                          className={`px-3 py-1.5 rounded-xl font-bold text-[11px] shrink-0 transition-colors ${
-                            report.homeworkDoneByParent
-                              ? "bg-emerald-600 text-white"
-                              : "bg-white dark:bg-[#0b231b] border border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-100"
-                          }`}
-                        >
-                          {report.homeworkDoneByParent ? "✓ Parent Marked Done" : "Mark Homework Done"}
-                        </button>
+                        {!isDemoSession && !isAdminPreview ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleHomeworkDone(report.id, !report.homeworkDoneByParent)}
+                            className={`px-3 py-1.5 rounded-xl font-bold text-[11px] shrink-0 transition-colors ${
+                              report.homeworkDoneByParent
+                                ? "bg-emerald-600 text-white"
+                                : "bg-white dark:bg-[#0b231b] border border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-100"
+                            }`}
+                          >
+                            {report.homeworkDoneByParent ? "✓ Parent Marked Done" : "Mark Homework Done"}
+                          </button>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold shrink-0">
+                            {report.homeworkDoneByParent ? "✓ Sample Completed (Read-Only)" : "Sample Task (Read-Only)"}
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -1202,24 +1214,29 @@ export default function StudentPortalPage() {
                 ))
               )}
             </div>
-            <form onSubmit={handleSendPortalMessage} className="flex gap-2 pt-2 border-t border-gray-100 dark:border-emerald-900">
-              <input
-                type="text"
-                value={newMessageText}
-                onChange={(e) => setNewMessageText(e.target.value)}
-                placeholder={isDemoSession ? "Read-only demo mode — messaging disabled" : "Write a message to your assigned teacher..."}
-                disabled={isDemoSession || isAdminPreview}
-                className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
-              />
-              <button
-                type="submit"
-                disabled={sendingMsg || isDemoSession || isAdminPreview || !newMessageText.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-bold disabled:opacity-50"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{sendingMsg ? "Sending..." : "Send"}</span>
-              </button>
-            </form>
+            {!isDemoSession && !isAdminPreview ? (
+              <form onSubmit={handleSendPortalMessage} className="flex gap-2 pt-2 border-t border-gray-100 dark:border-emerald-900">
+                <input
+                  type="text"
+                  value={newMessageText}
+                  onChange={(e) => setNewMessageText(e.target.value)}
+                  placeholder="Write a message to your assigned teacher..."
+                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingMsg || !newMessageText.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-bold disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{sendingMsg ? "Sending..." : "Send"}</span>
+                </button>
+              </form>
+            ) : (
+              <div className="pt-2 border-t border-gray-100 dark:border-emerald-900 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                Demo Showcase is read-only — sending new portal messages is disabled.
+              </div>
+            )}
           </div>
 
           <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-4">
@@ -1262,13 +1279,19 @@ export default function StudentPortalPage() {
                   ماہانہ فیس کی رسید اپلوڈ کریں اور ادائیگی کا سٹیٹس چیک کریں۔
                 </p>
               </div>
-              <button
-                onClick={() => setFeeModalOpen(true)}
-                className="px-4 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
-              >
-                <Upload className="w-4 h-4" />
-                <span>Upload Payment Proof</span>
-              </button>
+              {!isDemoSession && !isAdminPreview ? (
+                <button
+                  onClick={() => setFeeModalOpen(true)}
+                  className="px-4 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Upload Payment Proof</span>
+                </button>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 font-bold text-[11px]">
+                  Demo View (Read-Only)
+                </span>
+              )}
             </div>
 
             {/* Payment Details Card */}

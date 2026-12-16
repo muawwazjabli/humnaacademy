@@ -6,6 +6,7 @@ import { Check, Calendar, MessageCircle, Sparkles } from "lucide-react";
 import { PricingPlan } from "@/types";
 import { SupportedCurrency, PRICING_CURRENCIES } from "@/data/pricing";
 import { buildWhatsAppLink } from "@/lib/constants";
+import { parseNumericFee } from "@/lib/schedule-utils";
 import { useLanguage } from "./LanguageContext";
 
 interface PricingCardProps {
@@ -16,7 +17,11 @@ interface PricingCardProps {
 export const PricingCard: React.FC<PricingCardProps> = ({ plan, currency }) => {
   const { t } = useLanguage();
   const currencyMeta = PRICING_CURRENCIES.find((c) => c.code === currency) || PRICING_CURRENCIES[0];
-  const fee = plan.monthlyFees[currency] || plan.monthlyFees.USD;
+  const rawFee = plan.monthlyFees[currency] || plan.monthlyFees.USD;
+  const numericFee = parseNumericFee(rawFee);
+  const perClass = numericFee / Math.max(1, (Number(plan.classesPerWeek) || 3) * 4);
+  const formattedMonthly = numericFee.toLocaleString("en-US");
+  const formattedPerClass = currency === "PKR" ? Math.round(perClass).toLocaleString("en-US") : perClass.toFixed(2);
 
   return (
     <div
@@ -44,14 +49,14 @@ export const PricingCard: React.FC<PricingCardProps> = ({ plan, currency }) => {
       <div className="mb-6 p-4 rounded-2xl bg-brand-creamLight border border-brand-border/50">
         <div className="flex items-baseline gap-1">
           <span className="text-xl font-bold text-brand-emerald">{currencyMeta.symbol}</span>
-          <span className="text-4xl font-extrabold tracking-tight text-gray-900">{fee}</span>
+          <span className="text-4xl font-extrabold tracking-tight text-gray-900">{formattedMonthly}</span>
           <span className="text-xs text-gray-500 font-medium">/{t("month", "ماہانہ")}</span>
         </div>
         <p className="text-[11px] text-gray-500 mt-1">
           {plan.classesPerWeek} {t("classes/week", "کلاسز فی ہفتہ")} • {plan.durationMinutes} {t("mins/session", "منٹ فی کلاس")}
         </p>
         <p className="text-[11px] font-bold text-brand-emerald mt-1">
-          {currencyMeta.symbol}{(Number(fee || 0) / Math.max(1, (Number(plan.classesPerWeek) || 3) * 4)).toFixed(2)}/{t("class", "کلاس")} • {t("No hidden fees", "کوئی پوشیدہ فیس نہیں")}
+          {currencyMeta.symbol}{formattedPerClass}/{t("class", "کلاس")} • {t("No hidden fees", "کوئی پوشیدہ فیس نہیں")}
         </p>
       </div>
 

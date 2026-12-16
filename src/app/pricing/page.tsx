@@ -22,6 +22,7 @@ import {
 import { PricingCard } from "@/components/PricingCard";
 import { TrustBadges } from "@/components/TrustBadges";
 import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { parseNumericFee } from "@/lib/schedule-utils";
 import { useLanguage } from "@/components/LanguageContext";
 import { usePublicData } from "@/components/PublicDataContext";
 
@@ -93,11 +94,13 @@ export default function PricingPage() {
       {pricingPlans.length > 0 && (() => {
         const activePlan = pricingPlans[Math.min(calcPlanIdx, pricingPlans.length - 1)] || pricingPlans[0];
         const currMeta = PRICING_CURRENCIES.find((c) => c.code === currency) || PRICING_CURRENCIES[0];
-        const baseFee = Number(activePlan.monthlyFees[currency] || activePlan.monthlyFees.USD || 0);
+        const baseFee = parseNumericFee(activePlan.monthlyFees[currency] ?? activePlan.monthlyFees.USD);
         const discountPct = siblingCount >= 3 ? 15 : siblingCount === 2 ? 10 : 0;
         const rawTotal = baseFee * siblingCount;
         const discountedTotal = Math.round(rawTotal * (1 - discountPct / 100) * 100) / 100;
         const savedAmount = Math.round((rawTotal - discountedTotal) * 100) / 100;
+        const fmt = (n: number) =>
+          currency === "PKR" ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
         return (
           <section className="bg-gradient-to-r from-emerald-50 to-amber-50/50 rounded-3xl p-6 sm:p-8 border border-brand-border/80 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-7 space-y-2">
@@ -133,7 +136,7 @@ export default function PricingPage() {
                   >
                     {pricingPlans.map((pl, idx) => (
                       <option key={pl.id} value={idx}>
-                        {pl.name} ({currMeta.symbol}{pl.monthlyFees[currency] || pl.monthlyFees.USD}/mo)
+                        {pl.name} ({currMeta.symbol}{fmt(parseNumericFee(pl.monthlyFees[currency] ?? pl.monthlyFees.USD))}/mo)
                       </option>
                     ))}
                   </select>
@@ -142,10 +145,10 @@ export default function PricingPage() {
             </div>
             <div className="lg:col-span-5 p-6 rounded-2xl bg-brand-deep text-white text-center space-y-1.5 shadow-md">
               <p className="text-[11px] uppercase tracking-wider text-brand-gold font-bold">Estimated Family Monthly Total</p>
-              <p className="text-4xl font-extrabold">{currMeta.symbol}{discountedTotal}</p>
+              <p className="text-4xl font-extrabold">{currMeta.symbol}{fmt(discountedTotal)}</p>
               {discountPct > 0 ? (
                 <p className="text-xs text-emerald-200">
-                  Includes {discountPct}% Sibling Discount (You save {currMeta.symbol}{savedAmount}/month)
+                  Includes {discountPct}% Sibling Discount (You save {currMeta.symbol}{fmt(savedAmount)}/month)
                 </p>
               ) : (
                 <p className="text-xs text-emerald-200">Standard monthly tuition • No hidden fees</p>

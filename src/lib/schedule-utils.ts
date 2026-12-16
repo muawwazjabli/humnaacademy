@@ -339,6 +339,13 @@ export function resolveEffectiveFeeStatus(fee: FeeRecord): FeeRecord["status"] {
   return fee.status;
 }
 
+export function parseNumericFee(raw: unknown): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  const cleaned = String(raw ?? "").replace(/[^0-9.]/g, "");
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function formatReceiptNumber(monthStr: string, feeId: string): string {
   const cleanMonth = (monthStr || new Date().toISOString().slice(0, 7)).replace(/[^0-9]/g, "").slice(0, 6) || "202612";
   const suffix = (feeId || "0001").replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();

@@ -312,6 +312,7 @@ export async function adminCreateOrGetPortalAuthUser(params: {
     await adminSetCustomClaims(existing.uid, {
       role: params.role,
       recordId: params.recordId,
+      isDemo: params.recordId === "student-demo" || params.recordId === "teacher-demo",
     });
     return { success: true, uid: existing.uid, email: existing.email };
   }
@@ -352,6 +353,7 @@ export async function adminCreateOrGetPortalAuthUser(params: {
     await adminSetCustomClaims(uid, {
       role: params.role,
       recordId: params.recordId,
+      isDemo: params.recordId === "student-demo" || params.recordId === "teacher-demo",
     });
     return { success: true, uid, email: cleanEmail };
   } catch (err: any) {

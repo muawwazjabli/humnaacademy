@@ -62,15 +62,16 @@ service cloud.firestore {
       allow create, update, delete: if isAdminOrSuper();
     }
 
-    // Split teachers: public profile only (`published` only); private contact/auth/payroll in teacherPrivate
+    // Split teachers: public profile only (`published == true` / `status == 'published'`);
+    // private contact/auth/payroll in teacherPrivate (Admin SDK write-only)
     match /teachers/{docId} {
-      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isAdminOrSuper();
     }
 
     match /teacherPrivate/{docId} {
       allow read: if isAdminOrSuper() || (isSignedIn() && !isDemoToken() && resource.data.authUid == request.auth.uid);
-      allow create, update, delete: if isAdminOrSuper();
+      allow write: if false; // Strictly managed by Admin SDK on the server
     }
 
     match /pricingPlans/{docId} {
@@ -264,6 +265,11 @@ service cloud.firestore {
     match /resources/{docId} {
       allow read: if true;
       allow write: if isEditorOrAbove();
+    }
+
+    // Default deny fallback for any unlisted collection
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

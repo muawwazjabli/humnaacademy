@@ -21,7 +21,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       GBP: "28",
       CAD: "45",
       AUD: "50",
-      PKR: "4,500"
+      PKR: "4500"
     },
     features: [
       "2 one-to-one classes per week (8-9 monthly)",
@@ -43,7 +43,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       GBP: "40",
       CAD: "65",
       AUD: "75",
-      PKR: "6,500"
+      PKR: "6500"
     },
     features: [
       "3 one-to-one classes per week (12-13 monthly)",
@@ -66,7 +66,7 @@ export const PRICING_PLANS: PricingPlan[] = [
       GBP: "60",
       CAD: "99",
       AUD: "115",
-      PKR: "9,500"
+      PKR: "9500"
     },
     features: [
       "5 one-to-one classes per week (20-22 monthly)",

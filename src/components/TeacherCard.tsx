@@ -64,7 +64,7 @@ export const TeacherCard: React.FC<{ teacher: TeacherProfile }> = ({ teacher }) 
             </span>
             <span className="text-xs text-gray-400">•</span>
             <span className="text-xs text-gray-500 dark:text-gray-400">{teacher.experienceYears}</span>
-            {teacher.avgParentRating ? (
+            {!isSampleProfile && teacher.avgParentRating && teacher.parentRatingsCount ? (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
                 ★ {teacher.avgParentRating.toFixed(1)}
               </span>

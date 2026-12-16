@@ -259,8 +259,11 @@ export async function POST(
     if (params.module === "teachers") {
       const { publicData, privateData } = splitTeacherRecord(body);
       const docId = publicData.id || `teacher-${Date.now().toString(36)}`;
+      const isPub = (publicData.status || "published") === "published";
       const pubPayload = {
         ...publicData,
+        status: isPub ? "published" : "draft",
+        published: isPub,
         id: docId,
         createdBy: auth.admin.email,
         updatedBy: auth.admin.email,
@@ -385,10 +388,12 @@ export async function PATCH(
       const { publicData, privateData } = splitTeacherRecord({ ...updates, id });
       const now = new Date().toISOString();
       if (Object.keys(publicData).length > 1) {
+        const pubSync =
+          publicData.status !== undefined ? { published: publicData.status === "published" } : {};
         await updateDocument(
           "teachers",
           id,
-          { ...publicData, updatedBy: auth.admin.email, updatedAt: now },
+          { ...publicData, ...pubSync, updatedBy: auth.admin.email, updatedAt: now },
           auth.authToken
         );
       }

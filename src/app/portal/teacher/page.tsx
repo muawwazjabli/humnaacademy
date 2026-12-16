@@ -632,22 +632,28 @@ export default function TeacherPortalPage() {
                       Today&apos;s Scheduled Classes ({todays.length})
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAvailModalOpen(true)}
-                      className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold"
-                    >
-                      Edit Availability
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCancelModalOpen(true)}
-                      className="px-3 py-1.5 rounded-xl bg-amber-400 text-emerald-950 hover:bg-amber-300 text-xs font-bold"
-                    >
-                      Leave / Cancel Class
-                    </button>
-                  </div>
+                  {!isDemoSession && !isAdminPreview ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAvailModalOpen(true)}
+                        className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold"
+                      >
+                        Edit Availability
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCancelModalOpen(true)}
+                        className="px-3 py-1.5 rounded-xl bg-amber-400 text-emerald-950 hover:bg-amber-300 text-xs font-bold"
+                      >
+                        Leave / Cancel Class
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="px-3 py-1 rounded-xl bg-white/15 text-amber-200 text-[11px] font-bold">
+                      Demo View (Read-Only)
+                    </span>
+                  )}
                 </div>
                 {todays.length === 0 ? (
                   <p className="text-xs text-amber-100/80">No active student classes scheduled for {todayKey}.</p>
@@ -725,35 +731,37 @@ export default function TeacherPortalPage() {
                       </div>
 
                       <div className="flex items-center gap-2 flex-wrap">
-                        {/* Daily Report Button */}
-                        <button
-                          onClick={() => {
-                            setReportModalStudent(student);
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>روزانہ سبق درج کریں</span>
-                        </button>
+                        {!isDemoSession && !isAdminPreview ? (
+                          <>
+                            <button
+                              onClick={() => {
+                                setReportModalStudent(student);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>روزانہ سبق درج کریں</span>
+                            </button>
 
-                        {/* Exam Assessment Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExamModalStudent(student);
-                            setExamForm({
-                              type: "Qaida test",
-                              date: new Date().toISOString().slice(0, 10),
-                              score: "90/100",
-                              result: "Pass",
-                              examinerNotes: "",
-                            });
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
-                        >
-                          <Star className="w-3.5 h-3.5" />
-                          <span>Record Exam</span>
-                        </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExamModalStudent(student);
+                                setExamForm({
+                                  type: "Qaida test",
+                                  date: new Date().toISOString().slice(0, 10),
+                                  score: "90/100",
+                                  result: "Pass",
+                                  examinerNotes: "",
+                                });
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                            >
+                              <Star className="w-3.5 h-3.5" />
+                              <span>Record Exam</span>
+                            </button>
+                          </>
+                        ) : null}
 
                         <a
                           href={`https://wa.me/${String(student.whatsappNumber || "").replace(/\D/g, "")}`}
@@ -765,14 +773,16 @@ export default function TeacherPortalPage() {
                           <span>WhatsApp</span>
                         </a>
 
-                        <button
-                          type="button"
-                          onClick={() => setMsgModalStudent(student)}
-                          className="px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Parent Portal Chat</span>
-                        </button>
+                        {!isDemoSession && !isAdminPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setMsgModalStudent(student)}
+                            className="px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Parent Portal Chat</span>
+                          </button>
+                        )}
 
                         {student.meetingLink && (
                           <a
@@ -877,7 +887,7 @@ export default function TeacherPortalPage() {
                       </p>
                     </div>
 
-                    {req.status === "pending" && (
+                    {req.status === "pending" && !isDemoSession && !isAdminPreview && (
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => handleUpdateLeaveStatus(req.id, "approved")}

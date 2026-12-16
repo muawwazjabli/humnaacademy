@@ -15,6 +15,7 @@ tsconfig.tsbuildinfo
 *adminsdk*.json
 *service-account*.json
 *.pem
+*.key
 
 # Debug logs
 npm-debug.log*

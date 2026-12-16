@@ -79,12 +79,49 @@ export default function TeachersPage() {
         ))}
       </div>
 
-      {/* Teachers Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {filteredTeachers.map((teacher) => (
-          <TeacherCard key={teacher.id} teacher={teacher} />
-        ))}
-      </div>
+      {/* Teachers Grid / Empty State */}
+      {filteredTeachers.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {filteredTeachers.map((teacher) => (
+            <TeacherCard key={teacher.id} teacher={teacher} />
+          ))}
+        </div>
+      ) : (
+        <div className="bg-brand-creamLight dark:bg-[#0b231b] border border-brand-border dark:border-emerald-800 rounded-3xl p-10 text-center max-w-2xl mx-auto space-y-4">
+          <Users className="w-10 h-10 text-brand-emerald dark:text-brand-gold mx-auto" />
+          <h3 className="font-serif text-xl font-bold text-gray-900 dark:text-white">
+            {filterGender === "Female"
+              ? t("Female Quran Teachers Available Upon Request", "خواتین اساتذہ آن ڈیمانڈ دستیاب ہیں")
+              : t("No Matching Published Teachers Listed", "کوئی متعلقہ استاد شائع نہیں ہے")}
+          </h3>
+          <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+            {t(
+              "Qualified female and male Alimah & Qari instructors are matched privately during trial scheduling based on your family's preferred time zone and language.",
+              "خواتین اور بچوں کے لیے مستند معلمات اور مرد قراء آپ کے ٹائم زون کے مطابق ٹرائل کلاس میں تفویض کیے جاتے ہیں۔"
+            )}
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
+            <Link
+              href="/book-trial"
+              className="px-5 py-2.5 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Calendar className="w-4 h-4 text-brand-gold" />
+              <span>{t("Book Free Trial", "مفت ٹرائل لیں")}</span>
+            </Link>
+            <a
+              href={buildWhatsAppLink("general", {
+                customMessage: `Assalamu Alaikum Humna Academy, I am inquiring about a ${filterGender !== "All" ? filterGender + " " : ""}Quran teacher.`,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-2.5 rounded-xl bg-[#25D366] text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{t("Ask on WhatsApp", "واٹس ایپ پر معلوم کریں")}</span>
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Teacher Vetting Standards */}
       <section className="bg-brand-creamLight rounded-3xl p-8 sm:p-12 border border-brand-border/70 space-y-8">

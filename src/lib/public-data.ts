@@ -158,10 +158,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
             !settingsRes.doc.data.siteUrl || settingsRes.doc.data.siteUrl.includes("humnaacademy.com")
               ? DEFAULT_WEBSITE_SETTINGS.siteUrl
               : settingsRes.doc.data.siteUrl,
-          social: {
-            ...DEFAULT_WEBSITE_SETTINGS.social,
-            ...(settingsRes.doc.data.social || {}),
-          },
+          social: DEFAULT_WEBSITE_SETTINGS.social,
         }
       : DEFAULT_WEBSITE_SETTINGS;
 
