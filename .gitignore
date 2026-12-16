@@ -6,9 +6,12 @@
 # Next.js build output
 /.next/
 /out/
+tsconfig.tsbuildinfo
 
 # Environment Variables
-.env*.local
+.env
+.env.*
+!.env.example
 *adminsdk*.json
 *service-account*.json
 *.pem

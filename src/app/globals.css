@@ -10,6 +10,27 @@
     --brand-gold: #C5A15A;
   }
 
+  [data-theme-preset="royal-navy"] {
+    --brand-deep: #152238;
+    --brand-emerald: #1E4E8C;
+    --brand-cream: #EEF3F9;
+    --brand-gold: #D4AF37;
+  }
+
+  [data-theme-preset="warm-burgundy"] {
+    --brand-deep: #4A1525;
+    --brand-emerald: #882946;
+    --brand-cream: #FAF0F2;
+    --brand-gold: #D6A85A;
+  }
+
+  [data-theme-preset="olive-sand"] {
+    --brand-deep: #2C3A23;
+    --brand-emerald: #4B6637;
+    --brand-cream: #F6F4EC;
+    --brand-gold: #B69148;
+  }
+
   body {
     @apply bg-[#FCFAF6] text-gray-900 antialiased selection:bg-brand-gold/30 selection:text-brand-deep transition-colors duration-200;
   }

@@ -2,6 +2,8 @@
 
 import React, { useState, useRef } from "react";
 import { Bold, Italic, Heading2, Heading3, List, Link2, Image as ImageIcon, Eye, Edit3 } from "lucide-react";
+import { DEFAULT_SITE_URL } from "@/lib/constants";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 interface RichTextEditorProps {
   value: string;
@@ -81,9 +83,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => insertFormatting("[", "](https://humnaacademy.com)", "Link Text")}
+            onClick={() => insertFormatting("[", `](${DEFAULT_SITE_URL})`, "Link Text")}
             className="p-1.5 rounded-lg hover:bg-gray-200 dark:hover:bg-emerald-900/60 text-gray-700 dark:text-gray-200"
             title="Insert Link"
+            aria-label="Insert Link"
           >
             <Link2 className="w-4 h-4" />
           </button>
@@ -92,6 +95,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             onClick={() => insertFormatting("\n![Image Description](", ")\n", "https://...")}
             className="p-1.5 rounded-lg hover:bg-gray-200 dark:hover:bg-emerald-900/60 text-gray-700 dark:text-gray-200"
             title="Insert Image URL"
+            aria-label="Insert Image URL"
           >
             <ImageIcon className="w-4 h-4" />
           </button>
@@ -108,35 +112,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       </div>
 
       {preview ? (
-        <div className="p-5 min-h-[260px] max-h-[420px] overflow-y-auto space-y-4 text-sm text-gray-800 dark:text-gray-200 leading-relaxed">
-          {value.split("\n\n").map((block, idx) => {
-            const trimmed = block.trim();
-            if (!trimmed) return null;
-            if (trimmed.startsWith("### ")) {
-              return (
-                <h3 key={idx} className="font-serif font-bold text-xl text-gray-900 dark:text-white">
-                  {trimmed.replace("### ", "")}
-                </h3>
-              );
-            }
-            if (trimmed.startsWith("#### ")) {
-              return (
-                <h4 key={idx} className="font-serif font-bold text-lg text-gray-900 dark:text-white">
-                  {trimmed.replace("#### ", "")}
-                </h4>
-              );
-            }
-            if (trimmed.startsWith("- ")) {
-              return (
-                <ul key={idx} className="list-disc pl-5 space-y-1">
-                  {trimmed.split("\n").map((li, i) => (
-                    <li key={i}>{li.replace(/^- /, "")}</li>
-                  ))}
-                </ul>
-              );
-            }
-            return <p key={idx}>{trimmed}</p>;
-          })}
+        <div className="p-5 min-h-[260px] max-h-[420px] overflow-y-auto text-sm text-gray-800 dark:text-gray-200 leading-relaxed">
+          <MarkdownRenderer content={value} />
         </div>
       ) : (
         <textarea

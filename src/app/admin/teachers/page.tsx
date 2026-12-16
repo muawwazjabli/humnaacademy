@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
-import { Plus, Edit3, Trash2, Eye, EyeOff, X, Loader2, ShieldAlert, Key, Copy, Check, Users } from "lucide-react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { Plus, Edit3, Trash2, Eye, EyeOff, X, Loader2, ShieldAlert, Key, Copy, Check, Users, Send, ExternalLink, ShieldCheck, Calendar, DollarSign, MessageCircle } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ImageUploader } from "@/components/admin/ImageUploader";
-import { Course, TeacherProfile } from "@/types";
+import { PaginationBar } from "@/components/PaginationBar";
+import { Course, StudentRecord, TeacherAttendanceRecord, TeacherAvailabilitySlot, TeacherProfile, TeacherSalaryRecord } from "@/types";
+import { COMMON_TIMEZONES, PAYMENT_METHODS } from "@/lib/constants";
+import { WEEKDAY_KEYS, format24hTo12h, getHalfHourTimeOptions } from "@/lib/schedule-utils";
+
+const TIME_SLOTS = getHalfHourTimeOptions();
 
 const EMPTY_TEACHER: Partial<TeacherProfile> = {
   name: "",
@@ -15,19 +20,27 @@ const EMPTY_TEACHER: Partial<TeacherProfile> = {
   gender: "Male",
   title: "Quran & Tajweed Instructor",
   photoUrl: "",
+  photoConsent: false,
+  introMediaUrl: "",
   bio: "",
   qualifications: [],
   experienceYears: "",
   specialization: [],
   languages: ["English", "Urdu"],
-  availability: "Flexible international slots",
+  availability: "Mon–Fri 04:00 PM – 10:00 PM",
+  availabilitySlots: [
+    { day: "Mon", startTime: "16:00", endTime: "22:00" },
+    { day: "Wed", startTime: "16:00", endTime: "22:00" },
+    { day: "Fri", startTime: "16:00", endTime: "22:00" },
+  ],
+  timezone: "Asia/Karachi",
   assignedCourses: [],
   isPlaceholder: false,
   status: "published",
-  active: true,
+  perClassRate: 500,
+  salaryCurrency: "PKR",
   displayOrder: 1,
   portalUsername: "",
-  portalPassword: "",
   phone: "",
   email: "",
 };
@@ -36,29 +49,99 @@ export default function AdminTeachersPage() {
   const { showToast, globalSearch } = useAdmin();
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [attendanceLogs, setAttendanceLogs] = useState<TeacherAttendanceRecord[]>([]);
+  const [salaryLogs, setSalaryLogs] = useState<TeacherSalaryRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<"roster" | "attendance" | "salary">("roster");
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
   const [loading, setLoading] = useState(true);
+
+  const [attForm, setAttForm] = useState({
+    teacherId: "",
+    date: new Date().toISOString().slice(0, 10),
+    classesScheduled: 4,
+    classesTaught: 4,
+    cancelledClasses: 0,
+    status: "Present" as TeacherAttendanceRecord["status"],
+    notes: "",
+  });
+
+  const [salForm, setSalForm] = useState({
+    teacherId: "",
+    month: new Date().toISOString().slice(0, 7),
+    baseAmount: 40000,
+    bonusAmount: 0,
+    deductions: 0,
+    currency: "PKR",
+    classesCount: 40,
+    status: "pending" as "pending" | "paid",
+    paymentMethod: "Bank Transfer",
+    notes: "",
+  });
 
   const [modalOpen, setModalOpen] = useState(false);
   const [isNew, setIsNew] = useState(true);
   const [form, setForm] = useState<Partial<TeacherProfile>>(EMPTY_TEACHER);
   const [saving, setSaving] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
-  const generateTeacherPassword = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-    let pass = "HT@";
-    for (let i = 0; i < 6; i++) {
-      pass += chars.charAt(Math.floor(Math.random() * chars.length));
+  const [issuingResetId, setIssuingResetId] = useState<string | null>(null);
+  const [generatedTempCreds, setGeneratedTempCreds] = useState<{
+    tempPassword: string;
+    expiresAt: string;
+    whatsappUrl: string;
+    portalUsername: string;
+  } | null>(null);
+  const [copiedResetLink, setCopiedResetLink] = useState(false);
+
+  const issueTeacherPasswordReset = async (teacherId: string, portalUsername?: string, email?: string) => {
+    setIssuingResetId(teacherId);
+    setGeneratedTempCreds(null);
+    const targetTeacher = teachers.find((t) => t.id === teacherId) || form;
+    try {
+      const res = await fetch("/api/admin/portal-credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: targetTeacher?.hasPortalAccount ? "reset" : "admit",
+          role: "teacher",
+          recordId: teacherId,
+          portalUsername,
+          portalEmail: email,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to generate temporary password.");
+      if (json.tempPassword) {
+        setGeneratedTempCreds({
+          tempPassword: json.tempPassword,
+          expiresAt: json.expiresAt || "",
+          whatsappUrl: json.whatsappUrl || "",
+          portalUsername: json.portalUsername || portalUsername || "",
+        });
+      }
+      showToast("success", json.message || "One-time temporary password issued.");
+      await loadData();
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not issue temporary password.");
+    } finally {
+      setIssuingResetId(null);
     }
-    setForm((prev) => ({
-      ...prev,
-      portalPassword: pass,
-      portalUsername:
-        prev.portalUsername ||
-        (prev.name
-          ? prev.name.toLowerCase().replace(/[^a-z0-9]/g, "") + Math.floor(10 + Math.random() * 90)
-          : "teacher" + Math.floor(100 + Math.random() * 900)),
-    }));
+  };
+
+  const openTeacherPreview = async (teacherId: string) => {
+    try {
+      const res = await fetch("/api/admin/impersonate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "teacher", id: teacherId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Preview failed");
+      window.open(json.redirectUrl, "_blank");
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not launch preview.");
+    }
   };
 
   const [deleteTarget, setDeleteTarget] = useState<TeacherProfile | null>(null);
@@ -67,9 +150,11 @@ export default function AdminTeachersPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [tRes, cRes] = await Promise.all([
+      const [tRes, cRes, sRes, opsRes] = await Promise.all([
         fetch("/api/admin/resource/teachers", { cache: "no-store" }),
         fetch("/api/admin/resource/courses", { cache: "no-store" }),
+        fetch("/api/admin/resource/students", { cache: "no-store" }),
+        fetch("/api/admin/teacher-ops", { cache: "no-store" }),
       ]);
       if (tRes.ok) {
         const j = await tRes.json();
@@ -79,12 +164,70 @@ export default function AdminTeachersPage() {
         const j = await cRes.json();
         setCourses(j.items || []);
       }
+      if (sRes.ok) {
+        const j = await sRes.json();
+        setStudents(j.items || []);
+      }
+      if (opsRes.ok) {
+        const oj = await opsRes.json();
+        setAttendanceLogs(oj.attendance || []);
+        setSalaryLogs(oj.salaries || []);
+      }
     } catch {
       showToast("error", "Could not load teacher roster.");
     } finally {
       setLoading(false);
     }
   }, [showToast]);
+
+  const studentsByTeacher = useMemo(() => {
+    const map: Record<string, StudentRecord[]> = {};
+    for (const s of students) {
+      if (!s.assignedTeacherId) continue;
+      if (!map[s.assignedTeacherId]) map[s.assignedTeacherId] = [];
+      map[s.assignedTeacherId].push(s);
+    }
+    return map;
+  }, [students]);
+
+  const handleLogAttendance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = teachers.find((x) => x.id === attForm.teacherId);
+    if (!t) return;
+    const res = await fetch("/api/admin/teacher-ops", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "attendance", ...attForm, teacherName: t.name }),
+    });
+    if (res.ok) {
+      showToast("success", "Teacher attendance recorded.");
+      await loadData();
+    }
+  };
+
+  const handleSaveSalary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = teachers.find((x) => x.id === salForm.teacherId);
+    if (!t) return;
+    const res = await fetch("/api/admin/teacher-ops", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "salary", ...salForm, teacherName: t.name }),
+    });
+    if (res.ok) {
+      showToast("success", "Monthly salary record saved (Admin-only).");
+      await loadData();
+    }
+  };
+
+  const handleMarkSalaryPaid = async (id: string) => {
+    await fetch("/api/admin/teacher-ops", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "salary", id, status: "paid", paidDate: new Date().toISOString().slice(0, 10) }),
+    });
+    await loadData();
+  };
 
   useEffect(() => {
     loadData();
@@ -100,10 +243,16 @@ export default function AdminTeachersPage() {
 
     setSaving(true);
     try {
+      const slots = form.availabilitySlots || [];
+      const summary =
+        slots.length > 0
+          ? slots.map((s) => `${s.day} ${format24hTo12h(s.startTime)}-${format24hTo12h(s.endTime)}`).join(", ")
+          : form.availability;
       const payload = {
         ...form,
         name: displayName,
         englishName: displayName,
+        availability: summary,
         isPlaceholder: false, // Verified real teacher added by admin
       };
       const res = await fetch("/api/admin/resource/teachers", {
@@ -134,12 +283,12 @@ export default function AdminTeachersPage() {
     const res = await fetch("/api/admin/resource/teachers", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: teacher.id, status: nextStatus, active: nextStatus === "published" }),
+      body: JSON.stringify({ id: teacher.id, status: nextStatus }),
     });
     if (res.ok) {
       setTeachers((prev) =>
         prev.map((t) =>
-          t.id === teacher.id ? { ...t, status: nextStatus, active: nextStatus === "published" } : t
+          t.id === teacher.id ? { ...t, status: nextStatus } : t
         )
       );
       showToast("success", `Teacher ${nextStatus === "published" ? "published to website" : "unpublished"}.`);
@@ -168,11 +317,12 @@ export default function AdminTeachersPage() {
   const filtered = teachers.filter((t) =>
     q ? `${t.name} ${t.title} ${t.urduName || ""}`.toLowerCase().includes(q) : true
   );
+  const paginatedTeachers = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
       title="Teacher Management"
-      subtitle="Add verified male and female Quran teachers, upload photos, and control public visibility."
+      subtitle="Add verified male and female Quran teachers, manage availability slots, class loads, attendance & admin-only payroll."
       actions={
         <button
           onClick={() => {
@@ -187,6 +337,208 @@ export default function AdminTeachersPage() {
         </button>
       }
     >
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 bg-white dark:bg-[#0b231b] p-2 rounded-2xl border border-gray-200 dark:border-emerald-900/50">
+        {[
+          { id: "roster", label: "Teachers & Class Load", icon: Users },
+          { id: "attendance", label: "Teacher Attendance", icon: Calendar },
+          { id: "salary", label: "Monthly Salary (Admin Only)", icon: DollarSign },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id as any)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+                activeTab === t.id
+                  ? "bg-emerald-900 text-white"
+                  : "text-gray-600 dark:text-emerald-200 hover:bg-gray-100 dark:hover:bg-emerald-950/50"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === "attendance" && (
+        <div className="space-y-5">
+          <form onSubmit={handleLogAttendance} className="bg-white dark:bg-[#0b231b] p-5 rounded-2xl border border-gray-200 dark:border-emerald-900/50 grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs items-end">
+            <div className="sm:col-span-2">
+              <label className="font-bold block mb-1">Teacher *</label>
+              <select
+                required
+                value={attForm.teacherId}
+                onChange={(e) => setAttForm({ ...attForm, teacherId: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+              >
+                <option value="">-- Select Teacher --</option>
+                {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Date</label>
+              <input type="date" value={attForm.date} onChange={(e) => setAttForm({ ...attForm, date: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]" />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Classes Taught</label>
+              <input type="number" min="0" value={attForm.classesTaught} onChange={(e) => setAttForm({ ...attForm, classesTaught: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]" />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Status</label>
+              <select value={attForm.status} onChange={(e) => setAttForm({ ...attForm, status: e.target.value as any })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]">
+                <option value="Present">Present</option>
+                <option value="Partial">Partial</option>
+                <option value="Leave">Leave</option>
+                <option value="Absent">Absent</option>
+              </select>
+            </div>
+            <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-900 text-white font-bold">
+              Log Attendance
+            </button>
+          </form>
+
+          <div className="bg-white dark:bg-[#0b231b] rounded-2xl border border-gray-200 dark:border-emerald-900/50 overflow-hidden text-xs">
+            <table className="w-full text-left">
+              <thead className="bg-gray-50 dark:bg-emerald-950/50 text-[11px] uppercase text-gray-500">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Teacher</th>
+                  <th className="px-4 py-3">Classes Taught</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-emerald-900/40">
+                {attendanceLogs.length === 0 ? (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-500">No teacher attendance logs recorded yet.</td></tr>
+                ) : attendanceLogs.map((a) => (
+                  <tr key={a.id}>
+                    <td className="px-4 py-3">{a.date}</td>
+                    <td className="px-4 py-3 font-bold">{a.teacherName}</td>
+                    <td className="px-4 py-3">{a.classesTaught}</td>
+                    <td className="px-4 py-3"><span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">{a.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "salary" && (
+        <div className="space-y-5">
+          <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-900 dark:text-blue-200 font-medium">
+            <strong>Admin-Only Ledger:</strong> Teacher payroll and salary history are strictly restricted to Admin screens and are never exposed in teacher portal endpoints.
+          </div>
+          <form onSubmit={handleSaveSalary} className="bg-white dark:bg-[#0b231b] p-5 rounded-2xl border border-gray-200 dark:border-emerald-900/50 grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs items-end">
+            <div className="sm:col-span-2">
+              <label className="font-bold block mb-1">Teacher *</label>
+              <select
+                required
+                value={salForm.teacherId}
+                onChange={(e) => {
+                  const tid = e.target.value;
+                  const t = teachers.find((x) => x.id === tid);
+                  const monthLogs = attendanceLogs.filter(
+                    (a) => a.teacherId === tid && a.date.startsWith(salForm.month)
+                  );
+                  const taughtClasses = monthLogs.reduce((acc, a) => acc + Number(a.classesTaught || 0), 0);
+                  const rate = Number(t?.perClassRate || 500);
+                  const autoClasses = taughtClasses > 0 ? taughtClasses : salForm.classesCount;
+                  setSalForm({
+                    ...salForm,
+                    teacherId: tid,
+                    classesCount: autoClasses,
+                    baseAmount: autoClasses * rate,
+                    currency: t?.salaryCurrency || salForm.currency,
+                  });
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+              >
+                <option value="">-- Select Teacher --</option>
+                {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Month</label>
+              <input type="month" value={salForm.month} onChange={(e) => setSalForm({ ...salForm, month: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]" />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Classes & Auto-Calc Base</label>
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  title="Classes taught"
+                  value={salForm.classesCount}
+                  onChange={(e) => {
+                    const classesCount = Number(e.target.value);
+                    const t = teachers.find((x) => x.id === salForm.teacherId);
+                    const rate = Number(t?.perClassRate || 500);
+                    setSalForm({ ...salForm, classesCount, baseAmount: classesCount * rate });
+                  }}
+                  className="w-16 px-2 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                />
+                <input type="number" min="0" value={salForm.baseAmount} onChange={(e) => setSalForm({ ...salForm, baseAmount: Number(e.target.value) })} className="flex-1 min-w-0 px-2.5 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]" />
+              </div>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Currency / Method</label>
+              <select value={salForm.currency} onChange={(e) => setSalForm({ ...salForm, currency: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]">
+                <option value="PKR">PKR</option>
+                <option value="USD">USD</option>
+                <option value="GBP">GBP</option>
+              </select>
+            </div>
+            <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-900 text-white font-bold">
+              Record Salary
+            </button>
+          </form>
+
+          <div className="bg-white dark:bg-[#0b231b] rounded-2xl border border-gray-200 dark:border-emerald-900/50 overflow-hidden text-xs">
+            <table className="w-full text-left">
+              <thead className="bg-gray-50 dark:bg-emerald-950/50 text-[11px] uppercase text-gray-500">
+                <tr>
+                  <th className="px-4 py-3">Month & Teacher</th>
+                  <th className="px-4 py-3">Net Salary</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-emerald-900/40">
+                {salaryLogs.length === 0 ? (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-500">No monthly salary records yet.</td></tr>
+                ) : salaryLogs.map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-bold">{s.teacherName}</p>
+                      <p className="text-[11px] text-gray-500">{s.month}</p>
+                    </td>
+                    <td className="px-4 py-3 font-bold">{s.currency} {s.netAmount}</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                        {s.status} {s.paidDate ? `(${s.paidDate})` : ""}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {s.status !== "paid" && (
+                        <button type="button" onClick={() => handleMarkSalaryPaid(s.id)} className="px-3 py-1 rounded-lg bg-emerald-900 text-white font-bold text-[11px]">
+                          Mark Paid
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "roster" && (
+      <>
       <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
         <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
         <p className="leading-relaxed">
@@ -204,8 +556,11 @@ export default function AdminTeachersPage() {
           No teacher profiles in Firebase yet. Click &quot;Add Verified Teacher&quot; to publish your first instructor.
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((teacher) => (
+          {paginatedTeachers.map((teacher) => {
+            const assigned = studentsByTeacher[teacher.id] || [];
+            return (
             <div
               key={teacher.id}
               className="bg-white dark:bg-[#0b231b] rounded-2xl border border-gray-200 dark:border-emerald-900/50 p-5 shadow-sm flex flex-col justify-between space-y-4"
@@ -269,6 +624,33 @@ export default function AdminTeachersPage() {
                   <p>
                     <strong>Languages:</strong> {(teacher.languages || []).join(", ")}
                   </p>
+                  <p className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                    Class Load: {assigned.length} student{assigned.length === 1 ? "" : "s"}
+                    {assigned.length > 0 ? ` (${assigned.map((s) => s.fullName).slice(0, 3).join(", ")}${assigned.length > 3 ? "…" : ""})` : ""}
+                  </p>
+                  {(() => {
+                    const retained = assigned.filter((s) => s.status === "Active" || s.status === "Completed").length;
+                    const retentionPct = assigned.length > 0 ? Math.round((retained / assigned.length) * 100) : 100;
+                    const tLogs = attendanceLogs.filter((a) => a.teacherId === teacher.id);
+                    const totalSched = tLogs.reduce((acc, a) => acc + Number(a.classesScheduled || 0), 0);
+                    const totalTaught = tLogs.reduce((acc, a) => acc + Number(a.classesTaught || 0), 0);
+                    const reliabilityPct = totalSched > 0 ? Math.round((totalTaught / totalSched) * 100) : 100;
+                    return (
+                      <div className="flex flex-wrap gap-1.5 pt-1 text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold">
+                          Retention: {retentionPct}%
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold">
+                          Reliability: {reliabilityPct}%
+                        </span>
+                        {teacher.avgParentRating ? (
+                          <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold">
+                            ★ {teacher.avgParentRating.toFixed(1)}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                   {teacher.portalUsername && (
                     <p className="text-[10px] text-amber-700 dark:text-amber-400 font-mono flex items-center gap-1">
                       <Key className="w-3 h-3" /> Portal ID: <strong>{teacher.portalUsername}</strong>
@@ -281,26 +663,50 @@ export default function AdminTeachersPage() {
                 <span className="text-[10px] text-gray-400">Order #{teacher.displayOrder || 1}</span>
                 <div className="flex items-center gap-1.5">
                   <button
+                    onClick={() => openTeacherPreview(teacher.id)}
+                    className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300"
+                    title="Preview Teacher Portal (Read-Only)"
+                    aria-label={`Preview teacher portal for ${teacher.name}`}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+                  <button
                     onClick={() => {
                       setIsNew(false);
+                      setGeneratedTempCreds(null);
                       setForm(teacher);
                       setModalOpen(true);
                     }}
                     className="p-2 rounded-lg bg-gray-100 dark:bg-emerald-950 hover:bg-brand-deep hover:text-white"
+                    title="Edit Teacher Profile"
+                    aria-label={`Edit teacher ${teacher.name}`}
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => setDeleteTarget(teacher)}
                     className="p-2 rounded-lg bg-red-50 dark:bg-red-950/50 hover:bg-red-600 hover:text-white text-red-600"
+                    title="Delete Teacher Profile"
+                    aria-label={`Delete teacher ${teacher.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
             </div>
-          ))}
+          );
+          })}
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          itemLabel="teachers"
+        />
+        </div>
+      )}
+      </>
       )}
 
       {/* Modal */}
@@ -371,14 +777,90 @@ export default function AdminTeachersPage() {
                   />
                 </div>
                 <div>
-                  <label className="font-semibold block mb-1">Availability Slots</label>
-                  <input
-                    type="text"
-                    value={form.availability || ""}
-                    onChange={(e) => setForm({ ...form, availability: e.target.value })}
+                  <label className="font-semibold block mb-1">Teacher Timezone</label>
+                  <select
+                    value={form.timezone || "Asia/Karachi"}
+                    onChange={(e) => setForm({ ...form, timezone: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
-                  />
+                  >
+                    {COMMON_TIMEZONES.map((tz) => (
+                      <option key={tz.value} value={tz.value}>{tz.label}</option>
+                    ))}
+                  </select>
                 </div>
+              </div>
+
+              {/* Structured Weekly Availability Slots */}
+              <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-xs uppercase tracking-wider text-emerald-900 dark:text-amber-300">
+                    Structured Weekly Availability
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        availabilitySlots: [
+                          ...(form.availabilitySlots || []),
+                          { day: "Mon", startTime: "16:00", endTime: "21:00" },
+                        ],
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-emerald-900 text-white text-[11px] font-bold"
+                  >
+                    + Add Slot
+                  </button>
+                </div>
+                {(form.availabilitySlots || []).map((slot: TeacherAvailabilitySlot, sIdx: number) => (
+                  <div key={sIdx} className="grid grid-cols-4 gap-2 items-center">
+                    <select
+                      value={slot.day}
+                      onChange={(e) => {
+                        const next = [...(form.availabilitySlots || [])];
+                        next[sIdx] = { ...slot, day: e.target.value };
+                        setForm({ ...form, availabilitySlots: next });
+                      }}
+                      className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {WEEKDAY_KEYS.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <select
+                      value={slot.startTime}
+                      onChange={(e) => {
+                        const next = [...(form.availabilitySlots || [])];
+                        next[sIdx] = { ...slot, startTime: e.target.value };
+                        setForm({ ...form, availabilitySlots: next });
+                      }}
+                      className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {TIME_SLOTS.map((ts) => <option key={ts.value} value={ts.value}>{ts.label}</option>)}
+                    </select>
+                    <select
+                      value={slot.endTime}
+                      onChange={(e) => {
+                        const next = [...(form.availabilitySlots || [])];
+                        next[sIdx] = { ...slot, endTime: e.target.value };
+                        setForm({ ...form, availabilitySlots: next });
+                      }}
+                      className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {TIME_SLOTS.map((ts) => <option key={ts.value} value={ts.value}>{ts.label}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          availabilitySlots: (form.availabilitySlots || []).filter((_, i) => i !== sIdx),
+                        })
+                      }
+                      className="px-2 py-1.5 rounded-lg border border-rose-200 text-rose-600 font-bold"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
               </div>
 
               <ImageUploader
@@ -387,6 +869,53 @@ export default function AdminTeachersPage() {
                 folder="teachers"
                 label="Teacher Profile Photo (Optional)"
               />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center p-3 rounded-xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800/60">
+                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.photoConsent)}
+                    onChange={(e) => setForm({ ...form, photoConsent: e.target.checked })}
+                    className="w-4 h-4 accent-brand-emerald rounded"
+                  />
+                  <span>Written Photo Consent Recorded (Required to show photo publicly)</span>
+                </label>
+                <div>
+                  <label className="font-semibold block mb-1 text-[11px]">Intro Video or Recitation Audio URL</label>
+                  <input
+                    type="url"
+                    placeholder="https://... (MP3/MP4/YouTube)"
+                    value={form.introMediaUrl || ""}
+                    onChange={(e) => setForm({ ...form, introMediaUrl: e.target.value })}
+                    className="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold block mb-1">Per-Class Payroll Rate (Admin Only)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.perClassRate ?? 500}
+                    onChange={(e) => setForm({ ...form, perClassRate: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Payroll Currency</label>
+                  <select
+                    value={form.salaryCurrency || "PKR"}
+                    onChange={(e) => setForm({ ...form, salaryCurrency: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  >
+                    <option value="PKR">PKR</option>
+                    <option value="USD">USD</option>
+                    <option value="GBP">GBP</option>
+                  </select>
+                </div>
+              </div>
 
               <div>
                 <label className="font-semibold block mb-1">Professional Biography</label>
@@ -441,22 +970,34 @@ export default function AdminTeachersPage() {
                 </div>
               </div>
 
-              {/* Teacher Portal Login Credentials */}
+              {/* Teacher Portal Login (WhatsApp One-Time Temporary Password) */}
               <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Key className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <ShieldCheck className="w-4 h-4 text-brand-emerald dark:text-brand-gold" />
                     <span className="font-bold text-xs uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                      Teacher Portal Login (ٹیچر پورٹل لاگ ان اور پاسورڈ)
+                      Teacher Portal Access (WhatsApp One-Time Temp Password)
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={generateTeacherPassword}
-                    className="text-[11px] font-bold text-brand-emerald hover:underline flex items-center gap-1"
-                  >
-                    Generate Credentials
-                  </button>
+                  {!isNew && form.id && (
+                    <button
+                      type="button"
+                      disabled={issuingResetId === form.id}
+                      onClick={() =>
+                        issueTeacherPasswordReset(form.id!, form.portalUsername, form.email || form.authEmail)
+                      }
+                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-brand-deep hover:bg-brand-emerald text-white flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Key className="w-3 h-3 text-brand-gold" />
+                      <span>
+                        {issuingResetId === form.id
+                          ? "Generating..."
+                          : form.hasPortalAccount
+                          ? "Reset Password (1-Time Temp)"
+                          : "Generate 1-Time Onboarding Password"}
+                      </span>
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -470,28 +1011,19 @@ export default function AdminTeachersPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold block mb-1">Portal Password</label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Enter or generate password"
-                        value={form.portalPassword || ""}
-                        onChange={(e) => setForm({ ...form, portalPassword: e.target.value })}
-                        className="w-full px-3 py-2 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                    <label className="font-semibold block mb-1">Teacher Email (Internal Auth ID)</label>
+                    <input
+                      type="email"
+                      placeholder="teacher@youracademy.com"
+                      value={form.email || ""}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold block mb-1">Teacher WhatsApp / Phone</label>
+                    <label className="font-semibold block mb-1">Teacher WhatsApp / Phone (Private Admin-Only)</label>
                     <input
                       type="text"
                       placeholder="+92 300 1234567"
@@ -500,20 +1032,59 @@ export default function AdminTeachersPage() {
                       className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
                     />
                   </div>
-                  <div>
-                    <label className="font-semibold block mb-1">Teacher Email</label>
-                    <input
-                      type="email"
-                      placeholder="teacher@humnaacademy.com"
-                      value={form.email || ""}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
-                    />
+                  <div className="flex items-end">
+                    <div className="text-[11px] p-2 rounded-xl bg-white dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 w-full">
+                      <span className="text-gray-400 block text-[10px]">Security Status:</span>
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                        {form.hasPortalAccount
+                          ? form.mustChangePassword
+                            ? "Temp Password Pending 1st Login (24h)"
+                            : "Firebase Auth Active"
+                          : "Save teacher first, then issue 1-Time Password"}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <p className="text-[11px] text-gray-500">
-                  اساتذہ اس یوزرنیم اور پاسورڈ سے <span className="font-mono text-brand-emerald">/portal/teacher</span> پر لاگ ان ہو کر اپنے تمام تفویض کردہ طلباء، ان کی کلاس کی ٹائمنگ اور شیڈول دیکھ سکیں گے۔
-                </p>
+                {generatedTempCreds && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 space-y-2">
+                    <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 block">
+                      One-Time Temporary Password (Shown ONCE — Expires in 24h or 1st Use):
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={`User: ${generatedTempCreds.portalUsername} | Temp Pass: ${generatedTempCreds.tempPassword}`}
+                        className="flex-1 min-w-[200px] text-[10px] font-mono px-2.5 py-1.5 rounded bg-white dark:bg-[#05130e] border border-emerald-200 dark:border-emerald-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            `Teacher Portal Login: ${generatedTempCreds.portalUsername}\nTemporary Password: ${generatedTempCreds.tempPassword}`
+                          );
+                          setCopiedResetLink(true);
+                          setTimeout(() => setCopiedResetLink(false), 2000);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1"
+                      >
+                        {copiedResetLink ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedResetLink ? "Copied" : "Copy"}</span>
+                      </button>
+                      {generatedTempCreds.whatsappUrl && (
+                        <a
+                          href={generatedTempCreds.whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-[#25D366] text-white text-[10px] font-bold inline-flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>Send on WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {courses.length > 0 && (

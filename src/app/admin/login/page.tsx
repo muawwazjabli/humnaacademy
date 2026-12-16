@@ -58,31 +58,6 @@ function LoginFormContent() {
     }
   };
 
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setResetMessage(null);
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/admin/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to send reset instructions.");
-        return;
-      }
-      setResetMessage(data.message);
-    } catch {
-      setError("Unable to reach authentication server.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0A261E] via-[#123F32] to-[#081d16] flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       <div className="absolute inset-0 bg-islamic-stars opacity-30 pointer-events-none" />
@@ -143,33 +118,13 @@ function LoginFormContent() {
           )}
 
           {forgotMode ? (
-            <form onSubmit={handleForgotPassword} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-200 block">
-                  Administrator Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@humnaacademy.com"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-emerald"
-                  />
-                </div>
+            <div className="space-y-4 text-xs">
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2 text-amber-950 dark:text-amber-200">
+                <p className="font-bold text-sm">Admin Password Reset</p>
+                <p className="leading-relaxed">
+                  Email-based self-service password resets are disabled for template security. Contact your Super Admin or run <code className="font-mono">node scripts/setup-admin.mjs</code> locally to reset administrator credentials securely.
+                </p>
               </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald text-white font-bold text-sm shadow-lg hover:opacity-95 disabled:opacity-60 flex items-center justify-center gap-2 transition-all"
-              >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Send Password Reset Link</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -181,7 +136,7 @@ function LoginFormContent() {
               >
                 Back to Sign In
               </button>
-            </form>
+            </div>
           ) : (
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-1.5">
@@ -196,7 +151,7 @@ function LoginFormContent() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@humnaacademy.com"
+                    placeholder="admin@youracademy.com"
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-emerald"
                   />
                 </div>

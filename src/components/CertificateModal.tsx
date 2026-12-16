@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useRef } from "react";
-import { Award, Printer, X, Download, ShieldCheck, Sparkles } from "lucide-react";
+import { Award, Printer, X, ShieldCheck, Sparkles } from "lucide-react";
+import { usePublicData } from "./PublicDataContext";
+import { DEFAULT_SITE_URL } from "@/lib/constants";
 
 interface CertificateModalProps {
   open: boolean;
@@ -21,6 +23,8 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
   certificateId = `HA-CERT-${Math.floor(100000 + Math.random() * 900000)}`,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
+  const { settings } = usePublicData();
+  const siteUrl = settings?.siteUrl || DEFAULT_SITE_URL;
 
   if (!open) return null;
 
@@ -121,7 +125,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
           <div className="flex flex-col sm:flex-row items-center justify-between text-[10px] text-gray-500 pt-4 border-t border-gray-200/60">
             <span>Issue Date: {completionDate}</span>
             <span>Certificate ID: {certificateId}</span>
-            <span>Verify at: https://humnaacademy.com</span>
+            <span>Verify at: {siteUrl}</span>
           </div>
         </div>
       </div>

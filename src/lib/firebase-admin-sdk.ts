@@ -206,3 +206,225 @@ export async function adminDisableAuthUser(uid: string, disable: boolean): Promi
     return false;
   }
 }
+
+/**
+ * Generates a cryptographically strong, unpredictable temporary password.
+ * Never exposed in UI or returned to client.
+ */
+export function generateStrongTempPassword(length = 20): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%^&*-_+=";
+  const all = upper + lower + digits + symbols;
+
+  const chars: string[] = [
+    upper[crypto.randomInt(upper.length)],
+    lower[crypto.randomInt(lower.length)],
+    digits[crypto.randomInt(digits.length)],
+    symbols[crypto.randomInt(symbols.length)],
+  ];
+  while (chars.length < length) {
+    chars.push(all[crypto.randomInt(all.length)]);
+  }
+  // Fisher-Yates shuffle using crypto.randomInt
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
+export async function adminLookupAuthUserByEmail(
+  email: string
+): Promise<{ uid: string; email: string } | null> {
+  const token = await getAdminAccessToken();
+  const cfg = getFirebaseConfig();
+  if (!token || !cfg?.projectId || !email) return null;
+
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${cfg.projectId}/accounts:lookup`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ email: [email.trim().toLowerCase()] }),
+      }
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const user = json?.users?.[0];
+    if (!user?.localId) return null;
+    return { uid: user.localId, email: user.email || email };
+  } catch {
+    return null;
+  }
+}
+
+export async function adminUpdateAuthPassword(
+  uid: string,
+  newPassword: string
+): Promise<{ success: boolean; error?: string }> {
+  const token = await getAdminAccessToken();
+  const cfg = getFirebaseConfig();
+  if (!token || !cfg?.projectId) {
+    return { success: false, error: "Firebase service account is not configured." };
+  }
+
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${cfg.projectId}/accounts:update`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          localId: uid,
+          password: newPassword,
+        }),
+      }
+    );
+    if (!res.ok) {
+      const data = await res.json();
+      return { success: false, error: data?.error?.message || "Failed to update password." };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Network error updating password." };
+  }
+}
+
+export async function adminCreateOrGetPortalAuthUser(params: {
+  email: string;
+  displayName: string;
+  role: "student" | "teacher";
+  recordId: string;
+  explicitInitialPassword?: string;
+}): Promise<{ success: boolean; uid?: string; email?: string; error?: string }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const existing = await adminLookupAuthUserByEmail(cleanEmail);
+  if (existing) {
+    await adminSetCustomClaims(existing.uid, {
+      role: params.role,
+      recordId: params.recordId,
+    });
+    return { success: true, uid: existing.uid, email: existing.email };
+  }
+
+  const token = await getAdminAccessToken();
+  const cfg = getFirebaseConfig();
+  if (!token || !cfg?.projectId) {
+    return { success: false, error: "Firebase Service Account is not configured." };
+  }
+
+  try {
+    const tempPassword = params.explicitInitialPassword || generateStrongTempPassword(20);
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${cfg.projectId}/accounts`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          email: cleanEmail,
+          password: tempPassword,
+          displayName: params.displayName,
+          emailVerified: true,
+        }),
+      }
+    );
+    const json = await res.json();
+    if (!res.ok) {
+      return {
+        success: false,
+        error: json?.error?.message || "Failed to provision Firebase Auth account.",
+      };
+    }
+
+    const uid = json.localId;
+    await adminSetCustomClaims(uid, {
+      role: params.role,
+      recordId: params.recordId,
+    });
+    return { success: true, uid, email: cleanEmail };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Provisioning error." };
+  }
+}
+
+/**
+ * Triggers a Firebase Auth password reset email (for real addresses) and/or
+ * generates a one-time password reset OOB link via Identity Toolkit Admin API.
+ * Never creates or returns a plaintext password.
+ */
+export async function adminTriggerPasswordReset(params: {
+  email: string;
+  continueUrl?: string;
+}): Promise<{ success: boolean; emailSent: boolean; resetLink?: string; error?: string }> {
+  const token = await getAdminAccessToken();
+  const cfg = getFirebaseConfig();
+  if (!token || !cfg?.projectId) {
+    return { success: false, emailSent: false, error: "Service account not configured." };
+  }
+
+  const cleanEmail = params.email.trim().toLowerCase();
+  const isSyntheticLocal = cleanEmail.endsWith(".local");
+  let emailSent = false;
+  let resetLink: string | undefined;
+
+  try {
+    // 1. Always generate secure one-time OOB reset link via Service Account
+    const oobRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${cfg.projectId}/accounts:sendOobCode`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          requestType: "PASSWORD_RESET",
+          email: cleanEmail,
+          returnOobLink: true,
+          ...(params.continueUrl ? { continueUrl: params.continueUrl } : {}),
+        }),
+      }
+    );
+    if (oobRes.ok) {
+      const oobData = await oobRes.json();
+      resetLink = oobData.oobLink;
+    }
+
+    // 2. If it's a real email address and API key exists, also dispatch Firebase email
+    if (!isSyntheticLocal && cfg.apiKey) {
+      const mailRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${cfg.apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestType: "PASSWORD_RESET",
+            email: cleanEmail,
+            ...(params.continueUrl ? { continueUrl: params.continueUrl } : {}),
+          }),
+        }
+      );
+      emailSent = mailRes.ok;
+    }
+
+    if (!resetLink && !emailSent) {
+      return { success: false, emailSent: false, error: "Unable to create password reset link." };
+    }
+
+    return { success: true, emailSent, resetLink };
+  } catch (err: any) {
+    return { success: false, emailSent: false, error: err?.message || "Reset link error." };
+  }
+}

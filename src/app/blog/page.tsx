@@ -48,14 +48,6 @@ export default function BlogListingPage() {
         </p>
       </div>
 
-      {/* Draft Disclaimer Notice */}
-      <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 flex items-start gap-3 max-w-3xl mx-auto">
-        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-        <p className="leading-relaxed">
-          <strong>Editorial Notice:</strong> All articles published in this educational section are structured drafts prepared by curriculum researchers. Final versions are subject to continuous scholarly review by qualified Islamic educators.
-        </p>
-      </div>
-
       {/* Search & Categories */}
       <div className="bg-white rounded-2xl border border-brand-border/80 p-5 shadow-sm space-y-4">
         <div className="relative w-full">

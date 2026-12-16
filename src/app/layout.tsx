@@ -4,9 +4,13 @@ import { ThemeProvider } from "@/components/ThemeContext";
 import { LanguageProvider } from "@/components/LanguageContext";
 import { PublicDataProvider } from "@/components/PublicDataContext";
 import { PublicShell } from "@/components/PublicShell";
+import { PwaRegister } from "@/components/PwaRegister";
+
+import { DEFAULT_SITE_URL } from "@/lib/constants";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://humnaacademy.com"),
+  manifest: "/manifest.json",
+  metadataBase: new URL(DEFAULT_SITE_URL),
   title: {
     default: "Humna Academy | Online Quran Academy & Islamic Education",
     template: "%s | Humna Academy",
@@ -30,7 +34,7 @@ export const metadata: Metadata = {
     title: "Humna Academy | Online Quran Academy & Islamic Education",
     description:
       "One-to-one online Quran classes for kids and adults worldwide. Certified teachers, flexible timings, and free trial class.",
-    url: "https://humnaacademy.com",
+    url: DEFAULT_SITE_URL,
     siteName: "Humna Academy",
     locale: "en_US",
     type: "website",
@@ -84,6 +88,7 @@ export default function RootLayout({
         <ThemeProvider>
           <LanguageProvider>
             <PublicDataProvider>
+              <PwaRegister />
               <PublicShell>{children}</PublicShell>
             </PublicDataProvider>
           </LanguageProvider>

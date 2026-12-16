@@ -5,7 +5,7 @@ import { ACADEMY_CONFIG, buildWhatsAppLink } from "@/lib/constants";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Book a Free Trial Class | Humna Academy",
+  title: "Book a Free Trial Class",
   description:
     "Schedule your free 30-minute one-to-one online Quran trial class with certified male or female teachers. Flexible international time slots.",
 };

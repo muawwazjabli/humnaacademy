@@ -1,33 +1,52 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
   AlertCircle,
   MessageCircle,
-  Clock,
-  Sparkles,
-  ShieldCheck,
-  User,
   ArrowRight,
   ArrowLeft,
-  Globe2,
   Check,
 } from "lucide-react";
-import { COMMON_TIMEZONES, TEACHING_LANGUAGES, ACADEMY_CONFIG, buildWhatsAppLink } from "@/lib/constants";
+import {
+  COMMON_TIMEZONES,
+  COUNTRIES_LIST,
+  TEACHING_LANGUAGES,
+  ACADEMY_CONFIG,
+  buildWhatsAppLink,
+} from "@/lib/constants";
+import { generateAvailableSlotsForDate, convertTimeBetweenTimezones } from "@/lib/schedule-utils";
 import { TrialBookingPayload } from "@/types";
 import { useLanguage } from "./LanguageContext";
 import { usePublicData } from "./PublicDataContext";
 
+function defaultTomorrowIso(): string {
+  return new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+}
+
 export const TrialBookingForm: React.FC = () => {
-  const { t, language } = useLanguage();
-  const { courses } = usePublicData();
+  const { t } = useLanguage();
+  const { courses, teachers } = usePublicData();
   const searchParams = useSearchParams();
-  const initialCourse = searchParams.get("course") || "";
+  const initialCourseParam = searchParams.get("course") || "";
+  const initialTeacherParam = searchParams.get("teacher") || "";
+
+  const resolvedInitialCourse = useMemo(() => {
+    if (!initialCourseParam) return "";
+    const match = courses.find(
+      (c) =>
+        c.slug.toLowerCase() === initialCourseParam.toLowerCase() ||
+        c.title.toLowerCase() === initialCourseParam.toLowerCase()
+    );
+    return match ? match.title : initialCourseParam;
+  }, [initialCourseParam, courses]);
 
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
+  const [detectedTz, setDetectedTz] = useState<string>("");
+  const [ageGroupSelection, setAgeGroupSelection] = useState<"" | "child" | "adult">("");
 
   const [formData, setFormData] = useState<TrialBookingPayload>({
     fullName: "",
@@ -37,17 +56,59 @@ export const TrialBookingForm: React.FC = () => {
     email: "",
     whatsappNumber: "",
     country: "",
-    preferredCourse: initialCourse || courses[0]?.title || "Quran Reading Course (Nazra)",
+    preferredCourse: resolvedInitialCourse,
     readingLevel: "Complete Beginner",
-    preferredTeacher: "no_preference",
+    preferredTeacher: initialTeacherParam || "no_preference",
     preferredLanguage: "English",
-    preferredDays: ["Monday", "Wednesday", "Friday"],
-    preferredTime: "Evening (5:00 PM - 9:00 PM)",
+    preferredDays: [],
+    preferredTime: "",
+    trialDate: defaultTomorrowIso(),
+    trialTime: "",
+    source: initialCourseParam ? `Course Page (${initialCourseParam})` : initialTeacherParam ? `Teacher Card (${initialTeacherParam})` : "Book Trial Page",
     timeZone: "Europe/London",
     additionalMessage: "",
-    consentAgreed: true,
+    referralCode: "",
+    consentAgreed: false,
   });
 
+  useEffect(() => {
+    if (resolvedInitialCourse) {
+      setFormData((prev) => ({
+        ...prev,
+        preferredCourse: prev.preferredCourse || resolvedInitialCourse,
+      }));
+    }
+  }, [resolvedInitialCourse]);
+
+  useEffect(() => {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) {
+        setDetectedTz(tz);
+        setFormData((prev) => ({ ...prev, timeZone: tz }));
+      }
+    } catch {
+      // ignore fallback
+    }
+  }, []);
+
+  const availableSlots = useMemo(() => {
+    return generateAvailableSlotsForDate(
+      formData.trialDate || defaultTomorrowIso(),
+      teachers,
+      formData.timeZone || "Europe/London"
+    );
+  }, [formData.trialDate, formData.timeZone, teachers]);
+
+  const timezoneOptions = useMemo(() => {
+    const exists = COMMON_TIMEZONES.some((t) => t.value === detectedTz);
+    if (detectedTz && !exists) {
+      return [{ value: detectedTz, label: `Detected: ${detectedTz}` }, ...COMMON_TIMEZONES];
+    }
+    return COMMON_TIMEZONES;
+  }, [detectedTz]);
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submissionResult, setSubmissionResult] = useState<{
@@ -78,20 +139,37 @@ export const TrialBookingForm: React.FC = () => {
   };
 
   const validateStep = (step: number) => {
+    const errors: Record<string, string> = {};
     setErrorMessage(null);
+
     if (step === 1) {
+      if (!ageGroupSelection) {
+        errors.ageGroup = t("Please choose Child or Adult learner.", "براہ کرم طالب علم کی قسم منتخب کریں۔");
+      }
       if (!formData.preferredCourse) {
-        setErrorMessage(t("Please select a course to continue.", "براہ کرم کورس کا انتخاب کریں۔"));
-        return false;
+        errors.preferredCourse = t("Please select a course to continue.", "براہ کرم کورس منتخب کریں۔");
       }
-      return true;
     }
+
     if (step === 2) {
-      if (formData.preferredDays.length === 0) {
-        setErrorMessage(t("Please select at least one preferred day.", "براہ کرم کم از کم ایک دن منتخب کریں۔"));
-        return false;
+      if (!formData.timeZone) {
+        errors.timeZone = t("Please select your timezone.", "براہ کرم ٹائم زون منتخب کریں۔");
       }
-      return true;
+      if (!formData.trialDate) {
+        errors.trialDate = t("Please choose a preferred trial date.", "براہ کرم ٹرائل کی تاریخ منتخب کریں۔");
+      }
+      if (!formData.trialTime) {
+        errors.trialTime = t("Please choose a time slot in your timezone.", "براہ کرم دستیاب وقت منتخب کریں۔");
+      }
+      if (formData.preferredDays.length === 0) {
+        errors.preferredDays = t("Please select at least one weekly class day.", "براہ کرم کم از کم ایک ہفتہ وار دن منتخب کریں۔");
+      }
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setErrorMessage(Object.values(errors)[0]);
+      return false;
     }
     return true;
   };
@@ -104,40 +182,63 @@ export const TrialBookingForm: React.FC = () => {
 
   const prevStep = () => {
     setErrorMessage(null);
+    setFieldErrors({});
     setCurrentStep((prev) => (prev > 1 ? ((prev - 1) as 1 | 2 | 3) : prev));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errors: Record<string, string> = {};
     setErrorMessage(null);
 
-    // Validation
-    if (!formData.fullName.trim()) {
-      setErrorMessage(t("Please enter the student or parent name.", "براہ کرم نام درج کریں۔"));
-      return;
+    if (!formData.fullName.trim() || formData.fullName.trim().length < 2) {
+      errors.fullName = t("Please enter the student full name (min 2 chars).", "براہ کرم پورا نام درج کریں۔");
     }
 
-    if (!formData.whatsappNumber.trim()) {
-      setErrorMessage(t("Please enter a valid WhatsApp or contact phone number.", "براہ کرم رابطہ نمبر یا واٹس ایپ نمبر درج کریں۔"));
-      return;
+    const digits = formData.whatsappNumber.replace(/\D/g, "");
+    if (digits.length < 7 || digits.length > 15) {
+      errors.whatsappNumber = t(
+        "Enter a valid WhatsApp number with country code (7 to 15 digits, e.g. +44 7123 456789).",
+        "درست واٹس ایپ نمبر ملکی کوڈ کے ساتھ درج کریں (7 تا 15 ہندسے)۔"
+      );
+    }
+
+    if (!formData.country) {
+      errors.country = t("Please select your country.", "براہ کرم ملک منتخب کریں۔");
+    }
+
+    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      errors.email = t("Please enter a valid email address (e.g. name@example.com).", "درست ای میل ایڈریس درج کریں۔");
     }
 
     if (!formData.consentAgreed) {
-      setErrorMessage(t("Please agree to the privacy policy to proceed.", "براہ کرم پرائیویسی پالیسی سے اتفاق کریں۔"));
+      errors.consentAgreed = t(
+        "Please tick the consent checkbox to proceed.",
+        "براہ کرم رضامندی کا خانہ چیک کریں۔"
+      );
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setErrorMessage(Object.values(errors)[0]);
       return;
     }
 
     setIsSubmitting(true);
 
     try {
+      const payload: TrialBookingPayload = {
+        ...formData,
+        ageGroup: ageGroupSelection || "child",
+        preferredTime: formData.trialTime || formData.preferredTime,
+      };
       const res = await fetch("/api/trial-booking", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const json = await res.json();
-
       if (!res.ok) {
         throw new Error(json.error || "Submission failed. Please try again.");
       }
@@ -149,7 +250,10 @@ export const TrialBookingForm: React.FC = () => {
         message: json.message,
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Network error. Please try again or message us on WhatsApp.";
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Network error. Please try again or message us on WhatsApp.";
       setErrorMessage(message);
     } finally {
       setIsSubmitting(false);
@@ -161,17 +265,14 @@ export const TrialBookingForm: React.FC = () => {
       `*Humna Academy - Free Trial Request*`,
       `Reference: ${submissionResult?.referenceId || "Direct Booking"}`,
       `Student Name: ${formData.fullName}`,
-      `Age Group: ${formData.ageGroup === "child" ? "Child" : "Adult"}`,
+      `Learner Type: ${ageGroupSelection === "adult" ? "Adult" : "Child"}`,
       formData.parentName ? `Parent Name: ${formData.parentName}` : "",
       `WhatsApp: ${formData.whatsappNumber}`,
-      formData.country ? `Country: ${formData.country}` : "",
+      `Country: ${formData.country}`,
       `Preferred Course: ${formData.preferredCourse}`,
       `Current Level: ${formData.readingLevel}`,
-      `Preferred Teacher: ${formData.preferredTeacher}`,
-      `Preferred Language: ${formData.preferredLanguage}`,
-      `Preferred Days: ${formData.preferredDays.join(", ")}`,
-      `Preferred Time: ${formData.preferredTime}`,
-      `Time Zone: ${formData.timeZone}`,
+      `Trial Date & Slot: ${formData.trialDate} @ ${formData.trialTime} (${formData.timeZone})`,
+      `Weekly Days: ${formData.preferredDays.join(", ")}`,
       formData.additionalMessage ? `Message: ${formData.additionalMessage}` : "",
     ].filter(Boolean);
 
@@ -180,7 +281,6 @@ export const TrialBookingForm: React.FC = () => {
     )}`;
   };
 
-  // Success State View
   if (submissionResult) {
     return (
       <div className="bg-white dark:bg-[#0b231b] rounded-3xl p-8 sm:p-12 border border-brand-border/80 dark:border-emerald-800 shadow-xl max-w-2xl mx-auto space-y-6 text-center animate-fadeIn">
@@ -192,7 +292,7 @@ export const TrialBookingForm: React.FC = () => {
           <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-gold bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-100 dark:border-emerald-800 inline-block">
             {submissionResult.isPersistedToDatabase
               ? "Saved to Academy Database"
-              : "Demo Mode • Request Prepared"}
+              : "Request Prepared"}
           </span>
 
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
@@ -200,7 +300,10 @@ export const TrialBookingForm: React.FC = () => {
           </h2>
 
           <p className="text-xs text-gray-500 font-mono">
-            Booking Reference ID: <strong className="text-gray-900 dark:text-brand-gold">{submissionResult.referenceId}</strong>
+            Booking Reference ID:{" "}
+            <strong className="text-gray-900 dark:text-brand-gold">
+              {submissionResult.referenceId}
+            </strong>
           </p>
         </div>
 
@@ -208,18 +311,50 @@ export const TrialBookingForm: React.FC = () => {
           {submissionResult.message}
         </p>
 
-        {/* WhatsApp Forward Action */}
+        {/* Dual Timezone Summary & Google Calendar Link */}
+        <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs space-y-2 text-left">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <span className="text-gray-500 block text-[10px]">Your Local Time ({formData.timeZone}):</span>
+              <strong className="text-gray-900 dark:text-white">
+                {formData.trialDate} @ {formData.trialTime || formData.preferredTime || "Flexible"}
+              </strong>
+            </div>
+            <div>
+              <span className="text-gray-500 block text-[10px]">Academy Time (Asia/Karachi PKT):</span>
+              <strong className="text-brand-emerald dark:text-brand-gold">
+                {formData.trialDate} @{" "}
+                {formData.trialTime && /^\d{2}:\d{2}$/.test(formData.trialTime)
+                  ? convertTimeBetweenTimezones(formData.trialTime, formData.timeZone, "Asia/Karachi")
+                  : formData.trialTime || "Coordinated on WhatsApp"}
+              </strong>
+            </div>
+          </div>
+          {(() => {
+            const gcalTitle = encodeURIComponent(`Humna Academy Free Trial (${formData.preferredCourse})`);
+            const gcalDetails = encodeURIComponent(
+              `Booking Ref: ${submissionResult.referenceId || ""}\nStudent: ${formData.fullName}\nTeacher: ${formData.preferredTeacher}`
+            );
+            const ymd = (formData.trialDate || defaultTomorrowIso()).replace(/-/g, "");
+            const gcalHref = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${gcalTitle}&dates=${ymd}T120000Z/${ymd}T123000Z&details=${gcalDetails}`;
+            return (
+              <a
+                href={gcalHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#081d16] border border-emerald-200 dark:border-emerald-800 font-bold text-brand-deep dark:text-brand-gold hover:bg-emerald-100"
+              >
+                <Calendar className="w-3.5 h-3.5" /> Add Trial Slot to Google Calendar
+              </a>
+            );
+          })()}
+        </div>
+
         <div className="p-5 bg-brand-cream/60 dark:bg-emerald-950/40 rounded-2xl border border-brand-border/70 dark:border-emerald-800 space-y-3 text-left">
           <div className="flex items-center gap-2 text-brand-deep dark:text-brand-gold font-semibold text-xs sm:text-sm">
             <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{t("Instant WhatsApp Teacher Assignment", "واٹس ایپ پر فوری استاد کا انتخاب")}</span>
+            <span>{t("Instant WhatsApp Confirmation", "واٹس ایپ پر فوری تصدیق")}</span>
           </div>
-          <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-            {t(
-              "You can forward your booking summary directly to our official WhatsApp (+92 301 7291844) to get assigned to a teacher immediately.",
-              "فوری کلاس شیڈول کروانے کے لیے آپ اپنی درخواست ہمارے آفیشل واٹس ایپ پر ایک کلک سے بھیج سکتے ہیں۔"
-            )}
-          </p>
           <a
             href={generateWhatsAppMessage()}
             target="_blank"
@@ -227,28 +362,27 @@ export const TrialBookingForm: React.FC = () => {
             className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs sm:text-sm shadow-md transition-all"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>{t("Send Booking to WhatsApp (+92 301 7291844)", "واٹس ایپ پر بھیجیں")}</span>
+            <span dir="ltr">
+              {t("Send Booking to WhatsApp", "واٹس ایپ پر بھیجیں")} ({ACADEMY_CONFIG.phone})
+            </span>
           </a>
         </div>
 
-        <div className="pt-2">
-          <button
-            onClick={() => {
-              setSubmissionResult(null);
-              setCurrentStep(1);
-            }}
-            className="text-xs text-brand-emerald dark:text-brand-gold hover:underline font-semibold"
-          >
-            {t("Submit Another Trial Request", "ایک اور درخواست دیں")}
-          </button>
-        </div>
+        <button
+          onClick={() => {
+            setSubmissionResult(null);
+            setCurrentStep(1);
+          }}
+          className="text-xs text-brand-emerald dark:text-brand-gold hover:underline font-semibold"
+        >
+          {t("Submit Another Trial Request", "ایک اور درخواست دیں")}
+        </button>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Quick 1-Click WhatsApp Booking Box (High Conversion Option) */}
       <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-50 to-amber-50/50 dark:from-emerald-950/50 dark:to-amber-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -267,32 +401,31 @@ export const TrialBookingForm: React.FC = () => {
           href={buildWhatsAppLink("trial")}
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm shrink-0 transition-transform active:scale-95"
+          className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm shrink-0"
         >
           <MessageCircle className="w-4 h-4 fill-white" />
           <span>{t("Instant WhatsApp Booking", "واٹس ایپ پر ٹرائل لیں")}</span>
         </a>
       </div>
 
-      {/* Main Multi-Step Form */}
       <form
         onSubmit={handleSubmit}
+        noValidate
         className="bg-white dark:bg-[#0b231b] rounded-3xl p-6 sm:p-10 border border-brand-border/80 dark:border-emerald-800 shadow-xl space-y-6"
       >
         {/* Step Progress Bar */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold">
-            <span className={`${currentStep >= 1 ? "text-brand-emerald dark:text-brand-gold font-bold" : "text-gray-400"}`}>
-              {t("1. Course & Goals", "1. کورس کا انتخاب")}
+            <span className={currentStep >= 1 ? "text-brand-emerald dark:text-brand-gold font-bold" : "text-gray-400"}>
+              {t("1. Course & Student", "1. کورس کا انتخاب")}
             </span>
-            <span className={`${currentStep >= 2 ? "text-brand-emerald dark:text-brand-gold font-bold" : "text-gray-400"}`}>
-              {t("2. Schedule & Time", "2. کلاس شیڈول")}
+            <span className={currentStep >= 2 ? "text-brand-emerald dark:text-brand-gold font-bold" : "text-gray-400"}>
+              {t("2. Date & Slot", "2. تاریخ و وقت")}
             </span>
-            <span className={`${currentStep >= 3 ? "text-brand-emerald dark:text-brand-gold font-bold" : "text-gray-400"}`}>
+            <span className={currentStep >= 3 ? "text-brand-emerald dark:text-brand-gold font-bold" : "text-gray-400"}>
               {t("3. Contact Details", "3. رابطہ اور تصدیق")}
             </span>
           </div>
-
           <div className="w-full bg-gray-100 dark:bg-emerald-950/60 rounded-full h-2 overflow-hidden flex">
             <div
               className="bg-gradient-to-r from-brand-deep to-brand-emerald h-full transition-all duration-300 rounded-full"
@@ -308,19 +441,15 @@ export const TrialBookingForm: React.FC = () => {
           </div>
         )}
 
-        {/* STEP 1: Academic & Course Preferences */}
+        {/* STEP 1 */}
         {currentStep === 1 && (
           <div className="space-y-5 animate-fadeIn">
             <div className="border-b border-gray-100 dark:border-emerald-900 pb-2">
               <h3 className="font-serif font-bold text-lg text-gray-900 dark:text-white">
                 {t("Step 1: Choose Your Learning Path", "پہلا مرحلہ: کورس اور طالب علم کی تفصیل")}
               </h3>
-              <p className="text-xs text-gray-500">
-                {t("Tell us who will be taking the class and what subject they want to learn.", "بتائیے کہ کون پڑھنا چاہتا ہے اور کون سا کورس منتخب کرنا ہے۔")}
-              </p>
             </div>
 
-            {/* Age Group Switch */}
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">
                 {t("Who is this class for? *", "یہ کلاس کس کے لیے ہے؟ *")}
@@ -328,56 +457,66 @@ export const TrialBookingForm: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => setFormData({ ...formData, ageGroup: "child" })}
+                  onClick={() => {
+                    setAgeGroupSelection("child");
+                    setFormData({ ...formData, ageGroup: "child" });
+                  }}
                   className={`p-3.5 rounded-2xl text-xs font-bold border transition-all text-left flex items-center justify-between ${
-                    formData.ageGroup === "child"
+                    ageGroupSelection === "child"
                       ? "bg-brand-deep text-white border-brand-deep shadow-md"
-                      : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900 hover:border-brand-emerald"
+                      : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900"
                   }`}
                 >
                   <div>
                     <span className="block font-bold">{t("Child / Student", "بچہ یا نوجوان")}</span>
                     <span className="text-[11px] opacity-80">{t("Ages 4 to 16 Years", "عمر 4 تا 16 سال")}</span>
                   </div>
-                  {formData.ageGroup === "child" && <Check className="w-4 h-4 text-brand-gold" />}
+                  {ageGroupSelection === "child" && <Check className="w-4 h-4 text-brand-gold" />}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFormData({ ...formData, ageGroup: "adult" })}
+                  onClick={() => {
+                    setAgeGroupSelection("adult");
+                    setFormData({ ...formData, ageGroup: "adult" });
+                  }}
                   className={`p-3.5 rounded-2xl text-xs font-bold border transition-all text-left flex items-center justify-between ${
-                    formData.ageGroup === "adult"
+                    ageGroupSelection === "adult"
                       ? "bg-brand-deep text-white border-brand-deep shadow-md"
-                      : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900 hover:border-brand-emerald"
+                      : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900"
                   }`}
                 >
                   <div>
                     <span className="block font-bold">{t("Adult / Self", "بالغ (خود پڑھنا ہے)")}</span>
                     <span className="text-[11px] opacity-80">{t("Ages 17+ Years", "عمر 17 سال یا زائد")}</span>
                   </div>
-                  {formData.ageGroup === "adult" && <Check className="w-4 h-4 text-brand-gold" />}
+                  {ageGroupSelection === "adult" && <Check className="w-4 h-4 text-brand-gold" />}
                 </button>
               </div>
+              {fieldErrors.ageGroup && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.ageGroup}</p>}
             </div>
 
-            {/* Course Selector */}
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
                 {t("Selected Course *", "پسندیدہ کورس *")}
               </label>
               <select
+                required
                 value={formData.preferredCourse}
                 onChange={(e) => setFormData({ ...formData, preferredCourse: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
               >
+                <option value="">-- Choose a Quran or Islamic Studies Course --</option>
                 {courses.map((c) => (
                   <option key={c.id} value={c.title}>
                     {c.title}
                   </option>
                 ))}
               </select>
+              {fieldErrors.preferredCourse && (
+                <p className="text-[11px] text-red-600 mt-1">{fieldErrors.preferredCourse}</p>
+              )}
             </div>
 
-            {/* Reading Level */}
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
                 {t("Current Quran Reading Level", "موجودہ قرآنی قابلیت")}
@@ -390,17 +529,16 @@ export const TrialBookingForm: React.FC = () => {
                     readingLevel: e.target.value as TrialBookingPayload["readingLevel"],
                   })
                 }
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
               >
-                <option value="Complete Beginner">{t("Complete Beginner (Cannot recognize Arabic letters)", "بالکل ابتدائی (حروف کی پہچان نہیں)")}</option>
-                <option value="Can read letters">{t("Can recognize individual letters (Needs Qaida practice)", "حروف پہچان سکتا ہے (قاعدہ شروع کرنا ہے)")}</option>
-                <option value="Slow reading">{t("Can read slowly with hesitation (Needs Nazra fluency)", "آہستہ پڑھتا ہے (ناظرہ میں روانی چاہیے)")}</option>
-                <option value="Fluent">{t("Can read fluently, needs Tajweed correction", "روانی ہے مگر تجوید اور مخارج کی اصلاح چاہیے")}</option>
-                <option value="Advanced">{t("Advanced / Hifz (Memorization) Track", "حفظ یا ایڈوانس تلاوت")}</option>
+                <option value="Complete Beginner">Complete Beginner (Cannot recognize Arabic letters)</option>
+                <option value="Can read letters">Can recognize individual letters (Needs Qaida practice)</option>
+                <option value="Slow reading">Can read slowly with hesitation (Needs Nazra fluency)</option>
+                <option value="Fluent">Can read fluently, needs Tajweed correction</option>
+                <option value="Advanced">Advanced / Hifz (Memorization) Track</option>
               </select>
             </div>
 
-            {/* Teaching Language */}
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
                 {t("Preferred Teaching Language", "تدریس کی زبان")}
@@ -408,7 +546,7 @@ export const TrialBookingForm: React.FC = () => {
               <select
                 value={formData.preferredLanguage}
                 onChange={(e) => setFormData({ ...formData, preferredLanguage: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
               >
                 {TEACHING_LANGUAGES.map((lang) => (
                   <option key={lang} value={lang}>
@@ -422,49 +560,88 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="button"
                 onClick={nextStep}
-                className="px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md transition-all"
+                className="px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md"
               >
-                <span>{t("Continue to Schedule", "اگلا مرحلہ: وقت اور دن")}</span>
+                <span>{t("Continue to Date & Time Slot", "اگلا مرحلہ: تاریخ اور وقت")}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 2: Schedule & Time Preferences */}
+        {/* STEP 2 */}
         {currentStep === 2 && (
           <div className="space-y-5 animate-fadeIn">
             <div className="border-b border-gray-100 dark:border-emerald-900 pb-2">
               <h3 className="font-serif font-bold text-lg text-gray-900 dark:text-white">
-                {t("Step 2: Class Timings & Instructor", "دوسرا مرحلہ: کلاس کے اوقات اور استاد")}
+                {t("Step 2: Pick Date & Available Time Slot", "دوسرا مرحلہ: تاریخ، ٹائم زون اور وقت")}
               </h3>
               <p className="text-xs text-gray-500">
-                {t("We adjust classes 100% to your local international time zone.", "ہم کلاسز مکمل طور پر آپ کے مقامی ٹائم زون کے مطابق طے کرتے ہیں۔")}
+                Available slots adjust automatically to your selected local timezone.
               </p>
             </div>
 
-            {/* Time Zone */}
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
                 {t("Your Local Time Zone *", "آپ کا مقامی ٹائم زون *")}
               </label>
               <select
                 value={formData.timeZone}
-                onChange={(e) => setFormData({ ...formData, timeZone: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                onChange={(e) => setFormData({ ...formData, timeZone: e.target.value, trialTime: "" })}
+                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
               >
-                {COMMON_TIMEZONES.map((tz) => (
+                {timezoneOptions.map((tz) => (
                   <option key={tz.value} value={tz.value}>
                     {tz.label}
                   </option>
                 ))}
               </select>
+              {detectedTz && (
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-1">
+                  Auto-detected from your browser: {detectedTz}
+                </p>
+              )}
             </div>
 
-            {/* Days Selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
+                  {t("Preferred Trial Date *", "ٹرائل کلاس کی تاریخ *")}
+                </label>
+                <input
+                  type="date"
+                  required
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={formData.trialDate || ""}
+                  onChange={(e) => setFormData({ ...formData, trialDate: e.target.value, trialTime: "" })}
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                />
+                {fieldErrors.trialDate && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.trialDate}</p>}
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
+                  {t("Available Time Slot (Your TZ) *", "دستیاب وقت *")}
+                </label>
+                <select
+                  required
+                  value={formData.trialTime || ""}
+                  onChange={(e) => setFormData({ ...formData, trialTime: e.target.value, preferredTime: e.target.value })}
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                >
+                  <option value="">-- Select Time Slot --</option>
+                  {availableSlots.map((slot) => (
+                    <option key={slot.value} value={slot.value}>
+                      {slot.label}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.trialTime && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.trialTime}</p>}
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
-                {t("Preferred Days of the Week *", "پسندیدہ دن *")}
+                {t("Preferred Ongoing Weekly Days *", "ہفتہ وار کلاس کے پسندیدہ دن *")}
               </label>
               <div className="flex flex-wrap gap-2">
                 {daysList.map((day) => {
@@ -477,7 +654,7 @@ export const TrialBookingForm: React.FC = () => {
                       className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
                         selected
                           ? "bg-brand-emerald text-white border-brand-emerald shadow-sm"
-                          : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900 hover:bg-gray-100"
+                          : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900"
                       }`}
                     >
                       {day}
@@ -485,23 +662,11 @@ export const TrialBookingForm: React.FC = () => {
                   );
                 })}
               </div>
+              {fieldErrors.preferredDays && (
+                <p className="text-[11px] text-red-600 mt-1">{fieldErrors.preferredDays}</p>
+              )}
             </div>
 
-            {/* Preferred Time Window */}
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
-                {t("Preferred Time Window (in your local time)", "پسندیدہ وقت کا دورانیہ")}
-              </label>
-              <input
-                type="text"
-                placeholder={t("e.g. 5:00 PM - 7:00 PM or Weekend Mornings", "مثلاً شام 5 سے 7 بجے")}
-                value={formData.preferredTime}
-                onChange={(e) => setFormData({ ...formData, preferredTime: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
-              />
-            </div>
-
-            {/* Teacher Gender Preference */}
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
                 {t("Teacher Preference", "استاد کا انتخاب")}
@@ -514,11 +679,11 @@ export const TrialBookingForm: React.FC = () => {
                     preferredTeacher: e.target.value as TrialBookingPayload["preferredTeacher"],
                   })
                 }
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
               >
-                <option value="no_preference">{t("No Preference (Best available tutor)", "کوئی ترجیح نہیں (بہترین دستیاب قاری)")}</option>
-                <option value="female">{t("Female Teacher (For sisters & young children)", "خاتون معلمہ (بہنوں اور بچوں کے لیے)")}</option>
-                <option value="male">{t("Male Teacher (Qari)", "قاری صاحب (مرد استاد)")}</option>
+                <option value="no_preference">No Preference (Best available tutor)</option>
+                <option value="female">Female Teacher (For sisters & young children)</option>
+                <option value="male">Male Teacher (Qari)</option>
               </select>
             </div>
 
@@ -526,7 +691,7 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="button"
                 onClick={prevStep}
-                className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{t("Back", "پیچھے")}</span>
@@ -534,25 +699,22 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="button"
                 onClick={nextStep}
-                className="px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md transition-all"
+                className="px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md"
               >
-                <span>{t("Continue to Contact Details", "اگلا مرحلہ: رابطہ اور نام")}</span>
+                <span>{t("Continue to Contact Details", "اگلا مرحلہ: رابطہ")}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 3: Contact Details & Confirmation */}
+        {/* STEP 3 */}
         {currentStep === 3 && (
           <div className="space-y-5 animate-fadeIn">
             <div className="border-b border-gray-100 dark:border-emerald-900 pb-2">
               <h3 className="font-serif font-bold text-lg text-gray-900 dark:text-white">
-                {t("Step 3: Confirm Your Free Trial", "آخری مرحلہ: رابطہ اور تصدیق")}
+                {t("Step 3: Contact Details & Consent", "آخری مرحلہ: رابطہ اور تصدیق")}
               </h3>
-              <p className="text-xs text-gray-500">
-                {t("Where should our coordinator send your class link and schedule?", "کلاس کا لنک اور وقت کس واٹس ایپ نمبر پر بھیجا جائے؟")}
-              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -566,11 +728,12 @@ export const TrialBookingForm: React.FC = () => {
                   placeholder="e.g. Abdullah / Fatima"
                   value={formData.fullName}
                   onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
                 />
+                {fieldErrors.fullName && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.fullName}</p>}
               </div>
 
-              {formData.ageGroup === "child" && (
+              {ageGroupSelection !== "adult" && (
                 <div>
                   <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
                     {t("Parent / Guardian Name", "والد یا سرپرست کا نام")}
@@ -580,7 +743,7 @@ export const TrialBookingForm: React.FC = () => {
                     placeholder="e.g. Mr. Ahmed"
                     value={formData.parentName}
                     onChange={(e) => setFormData({ ...formData, parentName: e.target.value })}
-                    className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                    className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
                   />
                 </div>
               )}
@@ -594,38 +757,62 @@ export const TrialBookingForm: React.FC = () => {
                 <input
                   type="tel"
                   required
-                  placeholder="e.g. +44 7123 456789 or +92 300 1234567"
+                  dir="ltr"
+                  placeholder="e.g. +44 7123 456789"
                   value={formData.whatsappNumber}
                   onChange={(e) => setFormData({ ...formData, whatsappNumber: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald font-mono"
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] font-mono"
                 />
+                {fieldErrors.whatsappNumber && (
+                  <p className="text-[11px] text-red-600 mt-1">{fieldErrors.whatsappNumber}</p>
+                )}
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
-                  {t("Country", "ملک")}
+                  {t("Country *", "ملک *")}
                 </label>
-                <input
-                  type="text"
-                  placeholder="e.g. UK, USA, Canada"
+                <select
+                  required
                   value={formData.country}
                   onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
-                />
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                >
+                  <option value="">-- Select Country --</option>
+                  {COUNTRIES_LIST.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                {fieldErrors.country && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.country}</p>}
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
-                {t("Email Address (Optional)", "ای میل ایڈریس (اختیاری)")}
-              </label>
-              <input
-                type="email"
-                placeholder="contact@example.com"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
+                  {t("Email Address (Optional)", "ای میل ایڈریس (اختیاری)")}
+                </label>
+                <input
+                  type="email"
+                  placeholder="contact@example.com"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                />
+                {fieldErrors.email && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.email}</p>}
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">
+                  {t("Referral Code (Optional)", "ریفرل کوڈ (اختیاری)")}
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. FAM-HAMNA10"
+                  value={formData.referralCode || ""}
+                  onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.trim() })}
+                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                />
+              </div>
             </div>
 
             <div>
@@ -637,7 +824,7 @@ export const TrialBookingForm: React.FC = () => {
                 placeholder={t("Any specific requests or requirements...", "کوئی خاص ہدایت...")}
                 value={formData.additionalMessage}
                 onChange={(e) => setFormData({ ...formData, additionalMessage: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] focus:ring-2 focus:ring-brand-emerald"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
               />
             </div>
 
@@ -645,25 +832,27 @@ export const TrialBookingForm: React.FC = () => {
               <label className="flex items-start gap-2.5 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
                 <input
                   type="checkbox"
-                  required
                   checked={formData.consentAgreed}
                   onChange={(e) => setFormData({ ...formData, consentAgreed: e.target.checked })}
                   className="rounded border-gray-300 text-brand-emerald focus:ring-brand-emerald mt-0.5"
                 />
                 <span>
                   {t(
-                    "I consent to Humna Academy contacting me on WhatsApp regarding my free trial class. No credit card required.",
-                    "میں مفت ٹرائل کلاس کے لیے واٹس ایپ پر رابطہ کرنے کی اجازت دیتا/دیتی ہوں۔ کوئی پیشگی فیس درکار نہیں۔"
+                    "I actively consent to the academy contacting me via WhatsApp or email to schedule my free trial class in accordance with the Privacy Policy.",
+                    "میں پرائیویسی پالیسی کے تحت مفت ٹرائل کلاس شیڈول کرنے کے لیے واٹس ایپ یا ای میل پر رابطے کی اجازت دیتا/دیتی ہوں۔"
                   )}
                 </span>
               </label>
+              {fieldErrors.consentAgreed && (
+                <p className="text-[11px] text-red-600 mt-1">{fieldErrors.consentAgreed}</p>
+              )}
             </div>
 
             <div className="pt-4 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={prevStep}
-                className="px-5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 flex items-center gap-1.5"
+                className="px-5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{t("Back", "پیچھے")}</span>
@@ -672,13 +861,13 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald hover:from-brand-emerald hover:to-brand-deep text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+                className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 disabled:opacity-70"
               >
                 {isSubmitting ? (
                   <span>{t("Scheduling Your Class...", "کلاس بک کی جا رہی ہے...")}</span>
                 ) : (
                   <>
-                    <Calendar className="w-4 h-4 text-brand-gold animate-pulse" />
+                    <Calendar className="w-4 h-4 text-brand-gold" />
                     <span>{t("Book Free Trial Now", "مفت ٹرائل کلاس کنفرم کریں")}</span>
                   </>
                 )}

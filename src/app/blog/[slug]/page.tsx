@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { BLOG_POSTS } from "@/data/blog";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
-import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -31,13 +32,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { post } = await findBlog(params.slug);
   if (!post) {
-    return { title: "Article Not Found | Humna Academy" };
+    return { title: "Article Not Found" };
   }
+  const cleanTitle = (post.metaTitle || post.title).replace(/\s*\|\s*Humna Academy(\s*Blog)?$/i, "").trim();
   return {
-    title: post.metaTitle || `${post.title} | Humna Academy Blog`,
+    title: cleanTitle,
     description: post.metaDescription || post.excerpt,
     openGraph: {
-      title: post.metaTitle || `${post.title} | Humna Academy`,
+      title: cleanTitle,
       description: post.metaDescription || post.excerpt,
       type: "article",
       publishedTime: post.publishedAt,
@@ -106,37 +108,9 @@ export default async function BlogDetailPage({
         </div>
       </div>
 
-      {/* Draft Disclaimer Notice */}
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 flex items-start gap-3">
-        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-        <p className="leading-relaxed">
-          <strong>Scholarly Review Notice:</strong> {post.draftNotice}
-        </p>
-      </div>
-
       {/* Article Body */}
-      <div className="prose prose-emerald max-w-none text-gray-800 leading-relaxed text-sm sm:text-base space-y-6">
-        {post.content.split("\n\n").map((paragraph, idx) => {
-          if (paragraph.startsWith("### ")) {
-            return (
-              <h2 key={idx} className="font-serif font-bold text-xl sm:text-2xl text-gray-900 pt-4 pb-1">
-                {paragraph.replace("### ", "")}
-              </h2>
-            );
-          }
-          if (paragraph.startsWith("> ")) {
-            return (
-              <blockquote key={idx} className="border-l-4 border-brand-gold pl-4 py-1 italic bg-brand-cream/30 rounded-r-xl my-4 text-gray-800">
-                {paragraph.replace("> ", "")}
-              </blockquote>
-            );
-          }
-          return (
-            <p key={idx} className="leading-relaxed">
-              {paragraph}
-            </p>
-          );
-        })}
+      <div className="prose prose-emerald max-w-none">
+        <MarkdownRenderer content={post.content} />
       </div>
 
       {/* Tags */}

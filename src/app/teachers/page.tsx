@@ -32,32 +32,31 @@ export default function TeachersPage() {
       {/* Header */}
       <div className="text-center max-w-3xl mx-auto space-y-4">
         <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-          {t("Our Instructors", "ہمارے اساتذہ")}
+          {t("Our Teachers", "ہمارے اساتذہ")}
         </span>
         <h1 className="font-serif text-3xl sm:text-5xl font-bold text-gray-900 tracking-tight">
-          {t("Qualified Male & Female Quran Teachers", "مستند مرد و خواتین اساتذہ کرام")}
+          {t("Our Quran & Islamic Studies Teachers", "ہمارے قرآن و اسلامیات کے اساتذہ کرام")}
         </h1>
         <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
           {t(
-            "Humna Academy selects certified teachers experienced in one-to-one online instruction for children, sisters, and adult brothers. Every teacher undergoes strict background and Tajweed verification.",
-            "حُمنہ اکیڈمی میں بچوں، خواتین اور مرد حضرات کے لیے تجربہ کار اور مستند اساتذہ کا انتخاب کیا جاتا ہے۔"
+            "Qualified male and female teachers experienced in one-to-one online instruction for children, sisters, and adult brothers.",
+            "بچوں، خواتین اور مرد حضرات کے لیے تجربہ کار اور مستند اساتذہ کرام۔"
           )}
         </p>
       </div>
 
-      {/* Honest Transparency Notice Banner */}
-      <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-6 text-xs text-amber-950 space-y-2">
-        <div className="flex items-center gap-2 font-bold text-amber-900 text-sm">
-          <ShieldCheck className="w-4 h-4 text-amber-700" />
-          <span>{t("Teacher Roster & Integrity Statement", "اساتذہ کے انتخاب کی پالیسی")}</span>
+      {teachers.some((tp) => tp.isPlaceholder || tp.isSample || tp.isDemo) && (
+        <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl p-5 text-xs text-amber-950 dark:text-amber-200 flex items-start gap-3">
+          <ShieldCheck className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>{t("Sample Profiles Notice:", "نمونہ پروفائل نوٹ:")}</strong>{" "}
+            {t(
+              "Cards badged as Sample teacher demonstrate how instructor profiles appear on this academy template. Replace them with your real verified teachers in Admin > Teachers.",
+              "نمونہ استاد کے بیج والے کارڈز مثال کے طور پر دکھائے گئے ہیں۔ انہیں ایڈمن پینل میں جا کر اپنے حقیقی اساتذہ سے تبدیل کریں۔"
+            )}
+          </p>
         </div>
-        <p className="leading-relaxed">
-          {t(
-            "In strict compliance with our honesty principles, profiles displayed below are structured placeholders reflecting the vetting requirements and instructional profiles maintained by Humna Academy. When you book a trial, our academic coordinator assigns a verified teacher whose schedule matches your requested time zone and preference (male/female).",
-            "ہم مکمل دیانت داری پر یقین رکھتے ہیں۔ ٹرائل بک کرنے پر آپ کے منتخب کردہ وقت اور ترجیح (مرد یا خاتون استاد) کے مطابق تصدیق شدہ استاد مختص کیا جاتا ہے۔"
-          )}
-        </p>
-      </div>
+      )}
 
       {/* Gender Filter */}
       <div className="flex items-center justify-center gap-2">

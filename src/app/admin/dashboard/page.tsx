@@ -33,6 +33,13 @@ interface StatsResponse {
     publishedTestimonials: number;
     totalContactMessages: number;
     unreadMessages: number;
+    feeSummary?: {
+      collectedThisMonth: number;
+      outstandingAmount: number;
+      overdueCount: number;
+      dueCount: number;
+      paidThisMonthCount: number;
+    };
   };
   charts: {
     monthlyTrials: ChartPoint[];
@@ -167,6 +174,13 @@ export default function AdminDashboardPage() {
       subtitle="Live Firebase statistics, enrollment trends, and incoming trial inquiries."
       actions={
         <>
+          <Link
+            href="/admin/setup-checklist"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 text-xs font-bold hover:bg-emerald-100 transition-colors"
+          >
+            <span>Template Setup Checklist</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
           {(admin?.role === "super_admin" || admin?.role === "admin") && (
             <button
               onClick={handleSeedDefaults}
@@ -235,6 +249,45 @@ export default function AdminDashboardPage() {
             </Link>
           );
         })}
+      </div>
+
+      {/* Fees Dashboard Widget */}
+      <div className="bg-white dark:bg-[#0b231b] rounded-2xl border border-emerald-200 dark:border-emerald-800 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            Fee Ledger Snapshot
+          </p>
+          <p className="text-xs text-gray-500 dark:text-emerald-200/70">
+            Monthly collections, pending tuition & overdue follow-ups
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-4 sm:gap-6">
+          <div>
+            <p className="text-[11px] text-gray-500">Collected This Month</p>
+            <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+              ${data?.stats.feeSummary?.collectedThisMonth ?? 0}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-gray-500">Outstanding</p>
+            <p className="text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+              ${data?.stats.feeSummary?.outstandingAmount ?? 0}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-gray-500">Overdue Invoices</p>
+            <p className="text-lg font-bold text-rose-700 dark:text-rose-400 tabular-nums">
+              {data?.stats.feeSummary?.overdueCount ?? 0}
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/admin/fees"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shrink-0"
+        >
+          <span>Open Fee Ledger</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
       {/* Charts Grid */}

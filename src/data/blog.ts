@@ -5,6 +5,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "how-to-start-learning-quran",
     title: "How to Start Learning Quran: A Comprehensive Roadmap for Beginners",
     excerpt: "Starting your Quranic journey can feel overwhelming. Here is a clear, step-by-step roadmap from letter recognition to fluent recitation.",
+    metaTitle: "How to Start Learning Quran Online — Step-by-Step Beginner Guide",
+    metaDescription: "Learn how to start reading the Quran from scratch: Arabic alphabet phonetics, Harakat vowels, Murakkabat, and finding a dedicated 1-on-1 online tutor.",
     category: "Beginner Guide",
     author: {
       name: "Humna Academy Academic Editorial",
@@ -39,6 +41,8 @@ Unlike learning academic subjects from books alone, Quranic recitation is an ora
     slug: "benefits-of-learning-tajweed",
     title: "The Transformative Spiritual and Linguistic Benefits of Learning Tajweed",
     excerpt: "Discover why studying Tajweed is essential for preserving the meaning of Allah's revelation and elevating your prayer experience.",
+    metaTitle: "Why Learn Tajweed? Spiritual & Linguistic Benefits for Quran Readers",
+    metaDescription: "Understand the science of Tajweed, Makharij accuracy, preventing major recitation mistakes (Lahn Jali), and bringing serenity to daily Salah.",
     category: "Tajweed & Recitation",
     author: {
       name: "Humna Academy Academic Editorial",
@@ -71,6 +75,8 @@ Scholars throughout Islamic history emphasize that striving to apply Tajweed rul
     slug: "quran-memorization-tips",
     title: "Practical Quran Memorization (Hifz) Tips for Children and Working Adults",
     excerpt: "Proven strategies for building memory retention, structuring daily Sabaq, and preventing forgetfulness.",
+    metaTitle: "Effective Hifz Tips — Daily Sabaq, Sabqi & Manzil Revision Strategy",
+    metaDescription: "Practical Quran memorization schedule for kids and adults using the classical Sabaq, Sabqi, and Manzil structure with consistent daily revision.",
     category: "Hifz Guide",
     author: {
       name: "Humna Academy Academic Editorial",
@@ -104,6 +110,8 @@ Memorizing half a page consistently five days a week is vastly superior to memor
     slug: "how-parents-can-support-childrens-quran-learning",
     title: "How Parents Can Support Their Children's Online Quran Learning at Home",
     excerpt: "Actionable ways parents can encourage enthusiasm, establish focused study spaces, and partner effectively with online teachers.",
+    metaTitle: "How Parents Support Kids' Online Quran Classes at Home",
+    metaDescription: "Discover practical home study routines, distraction-free setup tips, milestone rewards, and teacher communication habits for Muslim parents.",
     category: "Parenting & Education",
     author: {
       name: "Humna Academy Academic Editorial",
@@ -134,6 +142,8 @@ Regularly check in with the instructor on WhatsApp or during monthly progress up
     slug: "daily-duas-and-their-meanings",
     title: "Daily Duas and Their Meanings: Transforming Everyday Routines into Worship",
     excerpt: "Learn how simple Sunnah supplications bring mindfulness, protection, and barakah into everyday life.",
+    metaTitle: "Essential Daily Sunnah Duas & Meanings for Muslim Families",
+    metaDescription: "Learn authentic Sunnah supplications for waking up, leaving home, eating, and evening protection with English meanings for children and adults.",
     category: "Supplications & Adhkar",
     author: {
       name: "Humna Academy Academic Editorial",
@@ -168,6 +178,8 @@ Islam is not confined to the prayer rug. Through the Sunnah of Prophet Muhammad 
     slug: "beginners-guide-to-quran-reading",
     title: "Beginner's Guide to Quran Reading: Moving from Letters to Words",
     excerpt: "A practical breakdown for anyone learning to read Arabic script from scratch.",
+    metaTitle: "Beginner's Guide to Reading Arabic Quranic Script — Letters to Words",
+    metaDescription: "Step-by-step introduction to reading Quranic Arabic: right-to-left script, Harakat short vowels, Sukoon, Tashdeed, and fluent Nazra reading.",
     category: "Foundation & Nazra",
     author: {
       name: "Humna Academy Academic Editorial",

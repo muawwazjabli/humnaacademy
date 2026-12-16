@@ -1,5 +1,5 @@
 import { WebsiteContentData, WebsiteSettingsData } from "@/types";
-import { ACADEMY_CONFIG } from "./constants";
+import { ACADEMY_CONFIG, DEFAULT_SITE_URL } from "./constants";
 
 export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
   hero: {
@@ -127,15 +127,216 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
     },
   ],
   statistics: [
-    { labelEn: "Structured Courses", labelUr: "مستند کورسز", value: "13" },
-    { labelEn: "Learning Format", labelUr: "طریقہ تعلیم", value: "1-on-1" },
-    { labelEn: "Free Trial Session", labelUr: "مفت ٹرائل کلاس", value: "30 Min" },
+    {
+      id: "stat-courses",
+      labelEn: "Structured Courses",
+      labelUr: "مستند کورسز",
+      labelAr: "دورات منهجية",
+      value: "13",
+      enabled: true,
+      isSample: false,
+      source: "firestore_courses",
+    },
+    {
+      id: "stat-students",
+      labelEn: "Enrolled Students",
+      labelUr: "زیرِ تعلیم طلباء",
+      labelAr: "الطلاب المسجلون",
+      value: "0",
+      enabled: true,
+      isSample: false,
+      source: "firestore_students",
+    },
+    {
+      id: "stat-format",
+      labelEn: "Learning Format",
+      labelUr: "طریقہ تعلیم",
+      labelAr: "نظام التعليم",
+      value: "1-on-1",
+      enabled: true,
+      isSample: false,
+      source: "manual",
+    },
+    {
+      id: "stat-rating",
+      labelEn: "Family Rating (Sample)",
+      labelUr: "والدین کی ریٹنگ (نمونہ)",
+      labelAr: "تقييم الأسر (عينة)",
+      value: "4.9/5",
+      enabled: false,
+      isSample: true,
+      source: "manual",
+    },
+    {
+      id: "stat-families",
+      labelEn: "Global Families (Sample)",
+      labelUr: "ممالک و خاندان (نمونہ)",
+      labelAr: "الأسر العالمية (عينة)",
+      value: "200+ Families",
+      enabled: false,
+      isSample: true,
+      source: "manual",
+    },
+    {
+      id: "stat-countries",
+      labelEn: "Countries Reached (Sample)",
+      labelUr: "ممالک تک رسائی (نمونہ)",
+      labelAr: "الدول المخدومة (عينة)",
+      value: "15+ Countries",
+      enabled: false,
+      isSample: true,
+      source: "manual",
+    },
   ],
+  trustBadges: {
+    enabled: false,
+    showSampleLabel: true,
+    items: [
+      {
+        id: "tb-guarantee",
+        titleEn: "100% Satisfaction Guarantee",
+        titleUr: "مکمل اطمینان کی ضمانت",
+        titleAr: "ضمان الرضا التام",
+        descEn: "Change your teacher anytime at zero cost if not satisfied",
+        descUr: "مطمئن نہ ہونے کی صورت میں بلا فیس استاد تبدیل کرنے کی سہولت",
+        descAr: "تغيير المعلم في أي وقت دون أي رسوم إضافية",
+        icon: "ShieldCheck",
+        enabled: true,
+        isSample: true,
+      },
+      {
+        id: "tb-rating",
+        titleEn: "4.9 / 5 Rating (200+ Families)",
+        titleUr: "4.9/5 ریٹنگ (200+ خاندان)",
+        titleAr: "تقييم 4.9 / 5 (أكثر من 200 أسرة)",
+        descEn: "Trusted by overseas Muslim parents across the UK, USA, CA & AU",
+        descUr: "برطانیہ، امریکہ اور کینیڈا کے مقیم مسلمانوں کا بااعتماد ادارہ",
+        descAr: "موثوق من أولياء الأمور في بريطانيا وأمريكا وكندا وأستراليا",
+        icon: "Star",
+        enabled: true,
+        isSample: true,
+      },
+      {
+        id: "tb-faculty",
+        titleEn: "Qualified Quran & Tajweed Teachers",
+        titleUr: "مستند حفاظ و تجوید اساتذہ",
+        titleAr: "معلمو قرآن وتجويد مؤهلون",
+        descEn: "Instructors vetted for Tajweed, Makharij, and child-friendly teaching",
+        descUr: "مکمل چھان بین کے بعد منتخب شدہ بااخلاق اور مستند اساتذہ",
+        descAr: "معلمون مختارون بعناية في التجويد والمخارج وتعليم الأطفال",
+        icon: "Award",
+        enabled: true,
+        isSample: false,
+      },
+      {
+        id: "tb-makeup",
+        titleEn: "Flexible Makeup & Rescheduling",
+        titleUr: "میک اپ کلاس اور ری شیڈولنگ",
+        titleAr: "تعويض الحصص وإعادة الجدولة",
+        descEn: "Easily request class reschedule when traveling or unwell",
+        descUr: "سفر یا مجبوری کی صورت میں متبادل وقت پر کلاس کی سہولت",
+        descAr: "إمكانية طلب إعادة جدولة الحصة بسهولة عند السفر أو المرض",
+        icon: "RotateCcw",
+        enabled: true,
+        isSample: false,
+      },
+    ],
+  },
+  introVideo: {
+    enabled: true,
+    titleEn: "How Our 1-on-1 Online Quran Classes Work",
+    titleUr: "ہماری آن لائن ون ٹو ون قرآن کلاسز کیسے کام کرتی ہیں",
+    titleAr: "كيف تعمل حصص القرآن الفردية عبر الإنترنت",
+    subtitleEn: "A walkthrough of the live classroom, interactive Tajweed screen, and daily Sabaq feedback.",
+    videoUrl: "",
+    isSamplePlaceholder: true,
+  },
+  freeResources: [
+    {
+      id: "res-qaida",
+      title: "Noorani Qaida Foundations (Printable Guide & Interactive Reader)",
+      category: "Beginner Qaida",
+      description: "29 Arabic letters, Makharij starter chart, and Harakat practice — open directly in our interactive reader or download starter notes.",
+      downloadUrl: "/portal/student",
+      fileType: "PDF",
+      enabled: true,
+    },
+    {
+      id: "res-duas",
+      title: "30 Essential Daily Masnoon Duas Checklist",
+      category: "Daily Duas",
+      description: "Bilingual Arabic & English supplications for waking up, eating, entering the masjid, studying, and sleeping.",
+      downloadUrl: "/courses/daily-duas",
+      fileType: "PDF",
+      enabled: true,
+    },
+    {
+      id: "res-tajweed",
+      title: "Makharij & Nun Sakinah Quick Reference Sheet",
+      category: "Tajweed",
+      description: "Summary of throat, tongue, and lip articulation points plus Izhar, Idgham, Iqlab, and Ikhfa.",
+      downloadUrl: "/courses/tajweed-ul-quran",
+      fileType: "PDF",
+      enabled: true,
+    },
+  ],
+  policies: {
+    lastUpdated: "December 2026",
+    privacyPolicyMarkdown: `## 1. Information We Collect
+We collect only the student, parent/guardian, and scheduling data strictly required to provide online Quran and Islamic education:
+- Student and parent names, age group, preferred course, and time zone.
+- Contact channels (WhatsApp number and optional email address) for class links, attendance reminders, and monthly parent reports.
+- Academic progress logs (Sabaq, Sabqi, Manzil diary entries, attendance history, and exam evaluations).
+
+## 2. Cookies & Session Security
+We use strictly necessary HTTP-only authentication cookies for the Student, Teacher, and Admin portals, plus lightweight browser preferences (` + "`localStorage`" + `) for selected language (English, Urdu, Arabic) and dark/light theme. We do not use third-party advertising cookies.
+
+## 3. Data Retention
+Active student profiles, fee invoices, and progress reports are retained during enrollment and for **up to 24 months** following course completion or withdrawal so certificates and academic records can be re-issued upon request, unless earlier deletion is requested by the parent or guardian.
+
+## 4. Sub-Processors & Infrastructure
+- **Google Firebase (Authentication & Cloud Firestore):** Stores portal accounts, schedules, and encrypted session metadata.
+- **Zoom / Google Meet:** Used strictly for live 1-on-1 instructional classes; classes with minors are never recorded or uploaded publicly without explicit written parent consent.
+
+## 5. User & Parental Rights
+Parents, guardians, and adult learners may request access to, correction of, export of, or permanent deletion of their personal data at any time by contacting our Academic Coordinator via WhatsApp or official email. Requests are fulfilled within **7 business days**.
+
+## 6. Governing Law
+This template policy should be customized to match the academy operator's registered country jurisdiction (e.g., England & Wales, United States, Canada, or Pakistan).`,
+    termsPolicyMarkdown: `## 1. Free Trial Class
+Every new student receives **one complimentary 30-minute assessment trial class** with zero financial obligation.
+
+## 2. Tuition, Billing & Refunds
+- Monthly tuition plans start from **$40–$55 USD/month** depending on weekly class frequency and duration, billed in advance on the student's configured due day.
+- **100% Refund Guarantee:** Families may request a full refund within **7 calendar days** of initial payment if unsatisfied, or a pro-rata refund for any unconsumed pre-paid classes upon giving written notice. Refunds are processed within **5–10 business days** via the original payment method.
+
+## 3. Absence, Cancellation & Makeup Classes
+- **Student Notice:** Parents must submit an Absence Notice via the Student Portal or WhatsApp at least **4 hours (recommended 24 hours)** before class time to qualify for a **Makeup Class Credit**.
+- **Teacher Absence:** If a teacher cancels a session, a full Makeup Credit is automatically added to the student's portal balance.
+- **No-Show Policy:** Unnotified absences cannot be carried over beyond the current billing month (maximum 2 makeup credits per month unless approved for medical/travel reasons).
+
+## 4. Code of Conduct
+Respectful Islamic etiquette (Adab) is expected from teachers, parents, and students. Students must join live sessions on time from a quiet space with stable internet.`,
+    safeguardingPolicyMarkdown: `## 1. Zero-Tolerance Child Protection Commitment
+The safety, dignity, and online wellbeing of children and young learners is our highest priority. All instructors undergo identity verification, reference checks, and safeguarding orientation prior to teaching minors.
+
+## 2. Safe Live Classroom Standards
+- **Parent Visibility:** Parents/guardians are encouraged to keep young learners in an open family room or within earshot during live online sessions.
+- **No Private Unmonitored Messaging:** Teachers and students must never exchange unmoderated private social media links; official communication occurs through parent WhatsApp groups or the Student Portal.
+- **No Unauthorized Recording:** Teachers are strictly prohibited from capturing screenshots or recording lessons with students without documented administrative and parental consent.
+
+## 3. Gender-Matched Teachers & Camera Rules
+Parents may request Female or Male teachers. Camera use is optional according to family preference and cultural comfort.
+
+## 4. Reporting a Safeguarding Concern
+If any student, parent, or staff member experiences or observes inappropriate conduct, please contact our Designated Safeguarding Lead immediately via the Admin Coordinator WhatsApp line or Contact page. Every report is reviewed within **24 hours** and leads to immediate instructor suspension pending investigation.`,
+  },
 };
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettingsData = {
   academyName: ACADEMY_CONFIG.name,
   tagline: ACADEMY_CONFIG.tagline,
+  siteUrl: DEFAULT_SITE_URL,
   logoUrl: "/logo.jpg",
   faviconUrl: "/logo.jpg",
   siteTitle: "Humna Academy | Online Quran Academy & Islamic Education",

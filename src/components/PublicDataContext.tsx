@@ -19,6 +19,11 @@ const INITIAL_BUNDLE: PublicSiteBundle = {
   gallery: [],
   websiteContent: DEFAULT_WEBSITE_CONTENT,
   settings: DEFAULT_WEBSITE_SETTINGS,
+  liveCounts: {
+    coursesCount: COURSES.length,
+    studentsCount: 0,
+    teachersCount: TEACHER_PROFILES.length,
+  },
   isLiveFirebase: false,
 };
 

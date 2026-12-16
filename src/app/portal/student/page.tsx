@@ -26,18 +26,55 @@ import {
   Send,
   Upload,
   Sparkles,
+  Key,
+  Lock,
 } from "lucide-react";
-import { DailyClassReport, FeeRecord, LeaveRequestRecord, StudentRecord, TeacherProfile } from "@/types";
+import {
+  DailyClassReport,
+  ExamRecord,
+  FeeRecord,
+  LeaveRequestRecord,
+  MakeupClassRecord,
+  MonthlyParentReport,
+  PortalMessageRecord,
+  ReminderRecord,
+  StudentRecord,
+  TeacherProfile,
+} from "@/types";
 import { DigitalQuranReader } from "@/components/DigitalQuranReader";
 import { CertificateModal } from "@/components/CertificateModal";
+import { FeeReceiptModal, ParentReportPrintModal } from "@/components/ReceiptAndReportModals";
+import { getNextClassSummary, extractStudentSchedule, format24hTo12h } from "@/lib/schedule-utils";
+import {
+  PortalForgotPasswordPanel,
+  PortalChangePasswordModal,
+} from "@/components/PortalPasswordTools";
 
 export default function StudentPortalPage() {
   const [loading, setLoading] = useState(true);
   const [student, setStudent] = useState<StudentRecord | null>(null);
+  const [siblings, setSiblings] = useState<StudentRecord[]>([]);
+  const [activeChildId, setActiveChildId] = useState<string>("");
   const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
+  const [isAdminPreview, setIsAdminPreview] = useState(false);
+  const [isDemoSession, setIsDemoSession] = useState(false);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<"overview" | "diary" | "fees" | "reader">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "diary" | "exams" | "reports" | "fees" | "messages" | "reader">("overview");
+  const [exams, setExams] = useState<ExamRecord[]>([]);
+  const [parentReports, setParentReports] = useState<MonthlyParentReport[]>([]);
+  const [makeups, setMakeups] = useState<MakeupClassRecord[]>([]);
+  const [academyMessages, setAcademyMessages] = useState<ReminderRecord[]>([]);
+  const [portalMessages, setPortalMessages] = useState<PortalMessageRecord[]>([]);
+  const [newMessageText, setNewMessageText] = useState("");
+  const [sendingMsg, setSendingMsg] = useState(false);
+  const [receiptModalFee, setReceiptModalFee] = useState<FeeRecord | null>(null);
+  const [printReportModal, setPrintReportModal] = useState<MonthlyParentReport | null>(null);
+
+  // Password Reset & Change
+  const [forgotMode, setForgotMode] = useState(false);
+  const [changePassOpen, setChangePassOpen] = useState(false);
+  const [demoLoginLoading, setDemoLoginLoading] = useState(false);
 
   // Daily Reports & Progress
   const [dailyReports, setDailyReports] = useState<DailyClassReport[]>([]);
@@ -46,7 +83,7 @@ export default function StudentPortalPage() {
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestRecord[]>([]);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveForm, setLeaveForm] = useState({
-    type: "leave" as "leave" | "reschedule",
+    type: "absence" as "absence" | "leave" | "reschedule",
     date: new Date().toISOString().slice(0, 10),
     preferredNewTime: "",
     reason: "",
@@ -74,19 +111,30 @@ export default function StudentPortalPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
 
-  const checkAuth = async () => {
+  const checkAuth = async (childIdOverride?: string) => {
     try {
-      const res = await fetch("/api/portal/student/me", { cache: "no-store" });
+      const targetParam = childIdOverride ? `?childId=${encodeURIComponent(childIdOverride)}` : "";
+      const res = await fetch(`/api/portal/student/me${targetParam}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setStudent(data.student);
+        setSiblings(data.siblings || [data.student]);
+        setActiveChildId(data.activeChildId || data.student?.id || "");
         setTeacher(data.teacher);
+        setIsAdminPreview(Boolean(data.isAdminPreview));
+        setIsDemoSession(Boolean(data.isDemoSession || data.student?.isDemo));
+        setAcademyMessages(data.messages || []);
 
-        // Load daily reports, leaves, and fees in parallel
-        const [rRes, lRes, fRes] = await Promise.all([
-          fetch("/api/portal/daily-reports", { cache: "no-store" }),
-          fetch("/api/portal/leave-requests", { cache: "no-store" }),
-          fetch("/api/portal/fees", { cache: "no-store" }),
+        const cParam = data.student?.id ? `?childId=${encodeURIComponent(data.student.id)}` : "";
+        // Load daily reports, leaves, fees, exams, monthly reports, makeups & parent messages in parallel
+        const [rRes, lRes, fRes, exRes, prRes, mkRes, msgRes] = await Promise.all([
+          fetch(`/api/portal/daily-reports${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/leave-requests${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/fees${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/exams${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/parent-reports${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/makeups${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/messages${cParam}`, { cache: "no-store" }),
         ]);
 
         if (rRes.ok) {
@@ -100,6 +148,22 @@ export default function StudentPortalPage() {
         if (fRes.ok) {
           const fData = await fRes.json();
           setFeeRecords(fData.fees || []);
+        }
+        if (exRes.ok) {
+          const exData = await exRes.json();
+          setExams(exData.exams || []);
+        }
+        if (prRes.ok) {
+          const prData = await prRes.json();
+          setParentReports(prData.reports || []);
+        }
+        if (mkRes.ok) {
+          const mkData = await mkRes.json();
+          setMakeups(mkData.makeups || []);
+        }
+        if (msgRes.ok) {
+          const msgData = await msgRes.json();
+          setPortalMessages(msgData.messages || []);
         }
       } else {
         setStudent(null);
@@ -144,13 +208,66 @@ export default function StudentPortalPage() {
       await fetch("/api/portal/student/logout", { method: "POST" });
       setStudent(null);
       setTeacher(null);
+      setIsDemoSession(false);
     } catch {
       // ignore
     }
   };
 
+  const toggleHomeworkDone = async (reportId: string, nextDone: boolean) => {
+    if (isDemoSession || isAdminPreview) {
+      alert("Demo & preview sessions are read-only.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/portal/daily-reports", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: reportId, homeworkDoneByParent: nextDone }),
+      });
+      if (res.ok) {
+        setDailyReports((prev) =>
+          prev.map((r) => (r.id === reportId ? { ...r, homeworkDoneByParent: nextDone } : r))
+        );
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSendPortalMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMessageText.trim() || !student) return;
+    if (isDemoSession || isAdminPreview) {
+      alert("Demo and preview sessions are read-only showcase accounts.");
+      return;
+    }
+    setSendingMsg(true);
+    try {
+      const res = await fetch("/api/portal/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: student.id, message: newMessageText }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to send message.");
+      if (json.message) {
+        setPortalMessages((prev) => [...prev, json.message]);
+        setNewMessageText("");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Could not send message.");
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAdminPreview) {
+      alert("Read-only Admin Preview cannot submit absence or leave requests.");
+      return;
+    }
     setSubmittingLeave(true);
     try {
       const res = await fetch("/api/portal/leave-requests", {
@@ -177,6 +294,10 @@ export default function StudentPortalPage() {
 
   const handleSubmitFeeProof = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAdminPreview) {
+      alert("Read-only Admin Preview cannot submit payment proofs.");
+      return;
+    }
     setSubmittingFee(true);
     try {
       const res = await fetch("/api/portal/fees", {
@@ -229,59 +350,110 @@ export default function StudentPortalPage() {
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4 text-xs">
-            <div>
-              <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-                Student Username / WhatsApp
-              </label>
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter username or registered phone"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-emerald"
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-                Portal Password
-              </label>
-              <div className="relative">
+          {forgotMode ? (
+            <PortalForgotPasswordPanel
+              role="student"
+              onBack={() => {
+                setForgotMode(false);
+                setLoginError("");
+              }}
+            />
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-4 text-xs">
+              <div>
+                <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
+                  Student Username / Email / WhatsApp
+                </label>
                 <input
-                  type={showPassword ? "text" : "password"}
+                  type="text"
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password provided by academy"
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-emerald"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter username, email, or phone"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-emerald"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
-            >
-              {loginLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Logging In...</span>
-                </>
-              ) : (
-                <span>Sign In to Student Portal</span>
-              )}
-            </button>
-          </form>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-gray-700 dark:text-gray-300">
+                    Portal Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setLoginError("");
+                    }}
+                    className="text-[11px] font-semibold text-brand-emerald dark:text-brand-gold hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your portal password"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-emerald"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    title={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+              >
+                {loginLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Logging In...</span>
+                  </>
+                ) : (
+                  <span>Sign In to Student Portal</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={demoLoginLoading}
+                onClick={async () => {
+                  setDemoLoginLoading(true);
+                  setLoginError("");
+                  try {
+                    const res = await fetch("/api/portal/demo-login", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ role: "student" }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok) throw new Error(d.error || "Demo unavailable");
+                    await checkAuth();
+                  } catch (err: any) {
+                    setLoginError(err?.message || "Could not launch demo.");
+                  } finally {
+                    setDemoLoginLoading(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-amber-100 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>{demoLoginLoading ? "Opening Demo..." : "Try Demo Student Account"}</span>
+              </button>
+            </form>
+          )}
 
           <div className="pt-4 border-t border-gray-100 dark:border-emerald-900/60 text-center space-y-2">
             <p className="text-[11px] text-gray-500">
@@ -303,14 +475,60 @@ export default function StudentPortalPage() {
   }
 
   // Logged in: Display Student Profile, Tabs & Features
+  const mustForcePasswordChange = Boolean(student.mustChangePassword && !isAdminPreview && !isDemoSession);
+
   return (
     <div className="py-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 animate-fadeIn">
+      {isDemoSession && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-2 font-bold">
+            <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>DEMO MODE (Read-Only Showcase) — Isolated sample student data. Real records are never visible here.</span>
+          </div>
+          <Link href="/portal" className="px-3 py-1 rounded-lg bg-amber-700 text-white font-bold hover:bg-amber-800 shrink-0">
+            Portal Hub
+          </Link>
+        </div>
+      )}
+
+      {isAdminPreview && (
+        <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-between gap-3 text-xs text-blue-900 dark:text-blue-200">
+          <div className="flex items-center gap-2 font-bold">
+            <Lock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>Admin Read-Only Preview Mode — Changes &amp; password updates are disabled.</span>
+          </div>
+          <Link href="/admin/students" className="px-3 py-1 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700">
+            Back to Admin
+          </Link>
+        </div>
+      )}
+
+      {siblings.length > 1 && (
+        <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold text-emerald-900 dark:text-emerald-200">Switch Child Profile (Family Account):</span>
+          {siblings.map((sib) => (
+            <button
+              key={sib.id}
+              type="button"
+              onClick={() => checkAuth(sib.id)}
+              className={`px-3 py-1 rounded-xl font-bold transition-colors ${
+                sib.id === activeChildId
+                  ? "bg-brand-deep text-white"
+                  : "bg-white dark:bg-[#081d16] text-gray-700 dark:text-gray-200 border border-emerald-200 dark:border-emerald-800"
+              }`}
+            >
+              {sib.fullName}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Top Banner */}
       <div className="bg-gradient-to-r from-brand-deep via-[#0e3b2e] to-brand-emerald rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-brand-gold text-xs font-semibold border border-white/10">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Active Student Learning Profile</span>
+            <span>{student.isDemo ? "Demo Student Learning Profile (Sample)" : "Active Student Learning Profile"}</span>
           </div>
           <h1 className="font-serif text-2xl sm:text-4xl font-bold">{student.fullName}</h1>
           <p className="text-xs sm:text-sm text-brand-cream/80 max-w-xl">
@@ -319,6 +537,16 @@ export default function StudentPortalPage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {!isAdminPreview && !isDemoSession && (
+            <button
+              onClick={() => setChangePassOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition-all"
+            >
+              <Key className="w-3.5 h-3.5 text-brand-gold" />
+              <span>Change Password</span>
+            </button>
+          )}
+
           <button
             onClick={() => setCertModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-gold hover:bg-brand-goldDark text-brand-deep text-xs font-bold transition-all shadow-md"
@@ -341,9 +569,12 @@ export default function StudentPortalPage() {
       <div className="flex items-center gap-2 border-b border-gray-200 dark:border-emerald-900 pb-2 overflow-x-auto text-xs">
         {[
           { key: "overview", label: "Overview & Schedule", icon: Clock },
-          { key: "diary", label: `Daily Sabaq & Progress (${dailyReports.length})`, icon: FileText },
-          { key: "fees", label: "Tuition & Fees", icon: CreditCard },
-          { key: "reader", label: "Quran & Qaida Reader", icon: BookOpen },
+          { key: "diary", label: `Sabaq Diary (${dailyReports.length})`, icon: FileText },
+          { key: "exams", label: `Exam Results (${exams.length})`, icon: Award },
+          { key: "reports", label: `Monthly Reports (${parentReports.length})`, icon: Star },
+          { key: "fees", label: "Fees & Receipts", icon: CreditCard },
+          { key: "messages", label: `Messages (${portalMessages.length + academyMessages.length})`, icon: MessageCircle },
+          { key: "reader", label: "Quran Reader", icon: BookOpen },
         ].map((tab) => {
           const Icon = tab.icon;
           return (
@@ -364,10 +595,56 @@ export default function StudentPortalPage() {
       </div>
 
       {/* Tab 1: Overview & Schedule */}
-      {activeTab === "overview" && (
+      {activeTab === "overview" && (() => {
+        const nextClass = getNextClassSummary(student);
+        const structured = extractStudentSchedule(student);
+        const makeupAvailableCount = makeups.filter(
+          (m) => m.status === "credit_available" || m.status === "scheduled"
+        ).length;
+        return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fadeIn">
-          {/* Left Column (2 Cols): Class Schedule & Live Join */}
+          {/* Left Column (2 Cols): Next Class, Schedule & Live Join */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Next Class Highlight + Makeup Balance */}
+            <div className="p-5 rounded-3xl bg-gradient-to-r from-emerald-900 to-emerald-800 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400 text-emerald-950">
+                    Next Class: {nextClass.nextDayLabel}
+                  </span>
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/15">
+                    Makeup Balance: {student.makeupBalance ?? makeupAvailableCount} credit(s)
+                  </span>
+                </div>
+                <p className="text-xl font-bold mt-2">
+                  {nextClass.time12h} ({nextClass.durationMinutes} mins)
+                </p>
+                <p className="text-xs text-emerald-100/80">
+                  Days: {structured.weekdays.join(", ")} • Timezone: {structured.timezone}
+                </p>
+              </div>
+              {student.meetingLink ? (
+                <a
+                  href={student.meetingLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-xs shadow-md shrink-0"
+                >
+                  <Video className="w-4 h-4" />
+                  Join Class Now
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLeaveModalOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs shrink-0"
+                >
+                  <Calendar className="w-4 h-4" />
+                  Submit Absence Notice
+                </button>
+              )}
+            </div>
+
             {/* Class Schedule Card */}
             <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-gray-100 dark:border-emerald-900 pb-3">
@@ -449,6 +726,83 @@ export default function StudentPortalPage() {
                   </a>
                 )}
               </div>
+            </div>
+
+            {/* Quran Learning Visualization, Attendance Streak & Achievement Badges (Private — No Public Ranking) */}
+            <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-emerald-900 pb-3">
+                <h2 className="font-serif text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                  <Award className="w-5 h-5 text-brand-gold" />
+                  <span>Learning Progress &amp; Milestones</span>
+                </h2>
+                <span className="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold">
+                  🔥 {student.attendanceStreak ?? 0}-Class Attendance Streak
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#081d16] space-y-1.5">
+                  <div className="flex justify-between font-bold">
+                    <span>Noorani / Madani Qaida</span>
+                    <span>Lesson {student.qaidaLesson ?? 0} / 28</span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-emerald-950 overflow-hidden">
+                    <div
+                      className="h-full bg-brand-emerald rounded-full transition-all"
+                      style={{ width: `${Math.min(100, Math.round(((student.qaidaLesson ?? 0) / 28) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#081d16] space-y-1.5">
+                  <div className="flex justify-between font-bold">
+                    <span>Nazra Quran Progress</span>
+                    <span>Juz {student.nazraJuz ?? 0} / 30</span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-emerald-950 overflow-hidden">
+                    <div
+                      className="h-full bg-brand-gold rounded-full transition-all"
+                      style={{ width: `${Math.min(100, Math.round(((student.nazraJuz ?? 0) / 30) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 block">
+                  30-Juz Hifz / Completion Tracker ({(student.hifzCompletedJuz || []).length} Completed)
+                </span>
+                <div className="grid grid-cols-10 sm:grid-cols-15 gap-1.5">
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map((juz) => {
+                    const done = (student.hifzCompletedJuz || []).includes(juz);
+                    return (
+                      <div
+                        key={juz}
+                        title={`Juz ${juz}${done ? " — Completed" : ""}`}
+                        className={`h-7 rounded-lg flex items-center justify-center text-[10px] font-bold border ${
+                          done
+                            ? "bg-emerald-600 border-emerald-700 text-white"
+                            : "bg-gray-50 dark:bg-[#081d16] border-gray-200 dark:border-emerald-900 text-gray-500"
+                        }`}
+                      >
+                        {juz}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(student.earnedBadges && student.earnedBadges.length > 0) && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {student.earnedBadges.map((badge) => (
+                    <span
+                      key={badge}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold"
+                    >
+                      <Award className="w-3 h-3 text-brand-gold" /> {badge}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Leave Requests Status */}
@@ -603,7 +957,8 @@ export default function StudentPortalPage() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Tab 2: Daily Sabaq & Progress Diary */}
       {activeTab === "diary" && (
@@ -695,6 +1050,28 @@ export default function StudentPortalPage() {
                       </div>
                     </div>
 
+                    {report.homeworkTask && (
+                      <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 block">
+                            Daily Micro-Homework:
+                          </span>
+                          <p className="text-gray-800 dark:text-gray-200 font-medium">{report.homeworkTask}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleHomeworkDone(report.id, !report.homeworkDoneByParent)}
+                          className={`px-3 py-1.5 rounded-xl font-bold text-[11px] shrink-0 transition-colors ${
+                            report.homeworkDoneByParent
+                              ? "bg-emerald-600 text-white"
+                              : "bg-white dark:bg-[#0b231b] border border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-100"
+                          }`}
+                        >
+                          {report.homeworkDoneByParent ? "✓ Parent Marked Done" : "Mark Homework Done"}
+                        </button>
+                      </div>
+                    )}
+
                     {report.teacherNotes && (
                       <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 text-xs">
                         <span className="text-[11px] font-bold text-brand-emerald block mb-0.5">
@@ -705,6 +1082,164 @@ export default function StudentPortalPage() {
                         </p>
                       </div>
                     )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Exam Results */}
+      {activeTab === "exams" && (
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-5 animate-fadeIn">
+          <div className="border-b border-gray-100 dark:border-emerald-900 pb-4">
+            <h2 className="font-serif text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <Award className="w-5 h-5 text-brand-emerald" />
+              <span>Exam & Assessment Results</span>
+            </h2>
+            <p className="text-xs text-gray-500 mt-1">
+              Official Qaida, Nazra, Tajweed, Hifz, and monthly evaluation grades.
+            </p>
+          </div>
+          {exams.length === 0 ? (
+            <p className="py-10 text-center text-xs text-gray-500">No formal exams or assessments recorded yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {exams.map((ex) => (
+                <div key={ex.id} className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-100 dark:border-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-gray-900 dark:text-white">{ex.type}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${ex.result === "Pass" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                        {ex.result}
+                      </span>
+                    </div>
+                    <p className="text-gray-500 mt-0.5">{ex.date} • Examiner: {ex.teacherName || "Academy Examiner"}</p>
+                    {ex.examinerNotes && <p className="text-gray-700 dark:text-emerald-100/90 mt-1 italic">{ex.examinerNotes}</p>}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-base font-bold text-emerald-800 dark:text-amber-300">{ex.score}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 4: Monthly Parent Reports */}
+      {activeTab === "reports" && (
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-5 animate-fadeIn">
+          <div className="border-b border-gray-100 dark:border-emerald-900 pb-4">
+            <h2 className="font-serif text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <Star className="w-5 h-5 text-brand-emerald" />
+              <span>Monthly Parent Progress Reports</span>
+            </h2>
+            <p className="text-xs text-gray-500 mt-1">
+              Download or print official monthly reports combining attendance, Sabaq progress, exams & fee status.
+            </p>
+          </div>
+          {parentReports.length === 0 ? (
+            <p className="py-10 text-center text-xs text-gray-500">No monthly parent reports published yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {parentReports.map((rep) => (
+                <div key={rep.id} className="p-5 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-900 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-base text-gray-900 dark:text-white">{rep.month}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                      {rep.attendanceRatePct}% Attendance
+                    </span>
+                  </div>
+                  <p className="text-gray-600 dark:text-emerald-100/80 line-clamp-2">{rep.teacherComment}</p>
+                  <button
+                    type="button"
+                    onClick={() => setPrintReportModal(rep)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 text-white font-bold text-xs"
+                  >
+                    View & Print PDF Report
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 5: Safe Parent <-> Teacher Messaging & Academy Reminders */}
+      {activeTab === "messages" && (
+        <div className="space-y-6 animate-fadeIn">
+          <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-4">
+            <div className="border-b border-gray-100 dark:border-emerald-900 pb-3">
+              <h2 className="font-serif text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <MessageCircle className="w-5 h-5 text-brand-emerald" />
+                <span>Parent ↔ Teacher Portal Messaging (Admin Moderated &amp; Logged)</span>
+              </h2>
+              <p className="text-xs text-gray-500 mt-1">
+                For child safeguarding, all messages between parents/guardians and teachers stay inside the academy portal and are visible to Administration.
+              </p>
+            </div>
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              {portalMessages.length === 0 ? (
+                <p className="py-6 text-center text-xs text-gray-500">No messages with teacher yet.</p>
+              ) : (
+                portalMessages.map((pm) => (
+                  <div
+                    key={pm.id}
+                    className={`p-3.5 rounded-2xl text-xs space-y-1 border ${
+                      pm.senderRole === "parent"
+                        ? "bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 ml-4"
+                        : "bg-gray-50 dark:bg-[#081d16] border-gray-200 dark:border-emerald-900 mr-4"
+                    }`}
+                  >
+                    <div className="flex justify-between font-bold text-[11px]">
+                      <span>{pm.senderName} ({pm.senderRole})</span>
+                      <span className="text-gray-400">{pm.createdAt?.slice(0, 10)}</span>
+                    </div>
+                    <p className="text-gray-800 dark:text-gray-200 leading-relaxed">{pm.message}</p>
+                  </div>
+                ))
+              )}
+            </div>
+            <form onSubmit={handleSendPortalMessage} className="flex gap-2 pt-2 border-t border-gray-100 dark:border-emerald-900">
+              <input
+                type="text"
+                value={newMessageText}
+                onChange={(e) => setNewMessageText(e.target.value)}
+                placeholder={isDemoSession ? "Read-only demo mode — messaging disabled" : "Write a message to your assigned teacher..."}
+                disabled={isDemoSession || isAdminPreview}
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
+              />
+              <button
+                type="submit"
+                disabled={sendingMsg || isDemoSession || isAdminPreview || !newMessageText.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-bold disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{sendingMsg ? "Sending..." : "Send"}</span>
+              </button>
+            </form>
+          </div>
+
+          <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-4">
+            <div className="border-b border-gray-100 dark:border-emerald-900 pb-3">
+              <h3 className="font-serif text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-brand-emerald" />
+                <span>Reminders &amp; Notices from Academy</span>
+              </h3>
+            </div>
+            {academyMessages.length === 0 ? (
+              <p className="py-6 text-center text-xs text-gray-500">No reminders received yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {academyMessages.map((msg) => (
+                  <div key={msg.id} className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 text-xs space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-gray-900 dark:text-white">{msg.title}</span>
+                      <span className="text-[10px] text-gray-400">{msg.sentAt?.slice(0, 10)}</span>
+                    </div>
+                    <p className="text-gray-700 dark:text-emerald-100/90 leading-relaxed">{msg.message}</p>
                   </div>
                 ))}
               </div>
@@ -783,8 +1318,15 @@ export default function StudentPortalPage() {
                             : "bg-red-100 text-red-800"
                         }`}
                       >
-                        {fee.status === "paid" ? "Paid ✓" : fee.status === "verifying" ? "Under Verification" : "Due"}
+                        {fee.status === "paid" ? "Paid ✓" : fee.status === "verifying" ? "Under Verification" : fee.status}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => setReceiptModalFee(fee)}
+                        className="px-2.5 py-1 rounded-lg border border-gray-300 dark:border-emerald-700 font-bold text-[11px] hover:bg-gray-100 dark:hover:bg-emerald-900/40"
+                      >
+                        Receipt
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -816,8 +1358,9 @@ export default function StudentPortalPage() {
                   onChange={(e) => setLeaveForm({ ...leaveForm, type: e.target.value as any })}
                   className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                 >
-                  <option value="leave">چھٹی کی درخواست (Leave Request)</option>
-                  <option value="reschedule">کلاس کے وقت میں تبدیلی (Reschedule)</option>
+                  <option value="absence">Absence Notice (پیشگی غیر حاضری کی اطلاع)</option>
+                  <option value="leave">Leave Request (چھٹی کی درخواست)</option>
+                  <option value="reschedule">Reschedule Class (کلاس کے وقت میں تبدیلی)</option>
                 </select>
               </div>
 
@@ -957,6 +1500,21 @@ export default function StudentPortalPage() {
         onClose={() => setCertModalOpen(false)}
         studentName={student.fullName}
         courseName={student.selectedCourse}
+      />
+
+      <FeeReceiptModal fee={receiptModalFee} onClose={() => setReceiptModalFee(null)} />
+      <ParentReportPrintModal report={printReportModal} onClose={() => setPrintReportModal(null)} />
+
+      {/* Change Password Modal (Forced on First Login or User Triggered) */}
+      <PortalChangePasswordModal
+        open={mustForcePasswordChange || changePassOpen}
+        forced={mustForcePasswordChange}
+        role="student"
+        onClose={() => setChangePassOpen(false)}
+        onSuccess={async () => {
+          setChangePassOpen(false);
+          await checkAuth();
+        }}
       />
     </div>
   );

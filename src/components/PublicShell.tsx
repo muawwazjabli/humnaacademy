@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { AnnouncementBar } from "./AnnouncementBar";
 import { Navbar } from "./Navbar";
@@ -8,12 +8,21 @@ import { Footer } from "./Footer";
 import { WhatsAppFloatingButton } from "./WhatsAppFloatingButton";
 import { MobileBottomBar } from "./MobileBottomBar";
 import { usePublicData } from "./PublicDataContext";
-import { ShieldAlert, MessageCircle } from "lucide-react";
+import { ShieldAlert, MessageCircle, Sparkles } from "lucide-react";
 
 export const PublicShell = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith("/admin");
   const { settings } = usePublicData();
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute(
+        "data-theme-preset",
+        settings?.themePreset || "emerald-gold"
+      );
+    }
+  }, [settings?.themePreset]);
 
   if (isAdminRoute) {
     return <>{children}</>;
@@ -46,6 +55,19 @@ export const PublicShell = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <>
+      {settings?.seasonalBanner?.enabled && settings.seasonalBanner.text && (
+        <div
+          className="bg-gradient-to-r from-amber-600 via-brand-gold to-amber-500 text-brand-deep text-center py-2 px-4 text-xs font-bold flex items-center justify-center gap-2"
+        >
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span>{settings.seasonalBanner.text}</span>
+          {settings.seasonalBanner.badge && (
+            <span className="px-2 py-0.5 rounded-full bg-brand-deep text-brand-gold text-[10px] uppercase">
+              {settings.seasonalBanner.badge}
+            </span>
+          )}
+        </div>
+      )}
       <AnnouncementBar />
       <Navbar />
       <main className="flex-grow pb-16 md:pb-0">{children}</main>

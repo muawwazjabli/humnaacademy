@@ -5,6 +5,7 @@ import { Search, Download, ShieldCheck, Loader2, Database } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { exportRecordsToCSV } from "@/lib/csv-export";
+import { PaginationBar } from "@/components/PaginationBar";
 import { ActivityLogRecord } from "@/types";
 
 export default function AdminActivityLogsPage() {
@@ -13,6 +14,8 @@ export default function AdminActivityLogsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [moduleFilter, setModuleFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -44,6 +47,7 @@ export default function AdminActivityLogsPage() {
     }
     return true;
   });
+  const paginatedLogs = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
@@ -51,7 +55,12 @@ export default function AdminActivityLogsPage() {
       subtitle="Immutable audit trail of administrative logins, content updates, and security events."
       actions={
         <button
-          onClick={() =>
+          type="button"
+          onClick={() => {
+            if (filtered.length === 0) {
+              showToast("info", "No activity logs match the current filter to export.");
+              return;
+            }
             exportRecordsToCSV(
               "humna-academy-activity-logs",
               [
@@ -64,8 +73,9 @@ export default function AdminActivityLogsPage() {
                 { key: "summary", label: "Summary" },
               ],
               filtered
-            )
-          }
+            );
+            showToast("success", `Exported ${filtered.length} audit log records to CSV.`);
+          }}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-semibold"
         >
           <Download className="w-3.5 h-3.5" />
@@ -139,7 +149,7 @@ export default function AdminActivityLogsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((log) => (
+                paginatedLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50/70 dark:hover:bg-emerald-950/30">
                     <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
                       {log.timestamp ? new Date(log.timestamp).toLocaleString() : ""}
@@ -166,6 +176,13 @@ export default function AdminActivityLogsPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          itemLabel="audit events"
+        />
       </div>
     </AdminShell>
   );

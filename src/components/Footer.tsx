@@ -173,7 +173,7 @@ export const Footer: React.FC = () => {
                 className="flex items-center gap-2 text-brand-cream hover:text-white group"
               >
                 <MessageCircle className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
-                <span>{phoneDisplay}</span>
+                <span dir="ltr">{phoneDisplay}</span>
               </a>
 
               <p className="text-xs text-brand-cream/70">
@@ -219,7 +219,16 @@ export const Footer: React.FC = () => {
             © {new Date().getFullYear()} {settings?.copyrightText || `${ACADEMY_CONFIG.name}. All rights reserved.`}
           </div>
 
-          <div className="flex flex-wrap items-center gap-6">
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/gallery" className="hover:text-white transition-colors">
+              {t("Gallery", "گیلری")}
+            </Link>
+            <Link href="/teach-with-us" className="hover:text-white transition-colors">
+              {t("Teach With Us", "اساتذہ بھرتی")}
+            </Link>
+            <Link href="/safeguarding" className="hover:text-white transition-colors">
+              {t("Safeguarding", "بچوں کا تحفظ")}
+            </Link>
             <Link href="/privacy-policy" className="hover:text-white transition-colors">
               {t("Privacy Policy", "پرائیویسی پالیسی")}
             </Link>

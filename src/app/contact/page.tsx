@@ -105,7 +105,7 @@ export default function ContactPage() {
               <h3 className="font-serif text-2xl font-bold">
                 Official WhatsApp & Phone
               </h3>
-              <p className="text-2xl font-bold font-mono text-brand-cream">
+              <p className="text-2xl font-bold font-mono text-brand-cream" dir="ltr">
                 {phoneDisplay}
               </p>
               <p className="text-xs text-brand-cream/80 leading-relaxed">
@@ -154,7 +154,7 @@ export default function ContactPage() {
                 rel="noopener noreferrer"
                 className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-brand-cream/60 transition-colors text-xs font-semibold text-gray-800"
               >
-                <span>YouTube (@HAMNAACADEMY)</span>
+                <span>YouTube (@humnaacademy)</span>
                 <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
               </a>
 
@@ -164,7 +164,7 @@ export default function ContactPage() {
                 rel="noopener noreferrer"
                 className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-brand-cream/60 transition-colors text-xs font-semibold text-gray-800"
               >
-                <span>TikTok (@hamnaacademy)</span>
+                <span>TikTok (@humnaacademy)</span>
                 <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
               </a>
 
@@ -174,7 +174,7 @@ export default function ContactPage() {
                 rel="noopener noreferrer"
                 className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-brand-cream/60 transition-colors text-xs font-semibold text-gray-800"
               >
-                <span>Instagram (@acdemyhumna)</span>
+                <span>Instagram (@humnaacademy)</span>
                 <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
               </a>
             </div>

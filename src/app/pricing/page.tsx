@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CreditCard,
@@ -31,6 +31,21 @@ export default function PricingPage() {
   const [currency, setCurrency] = useState<SupportedCurrency>(
     (settings?.defaultCurrency as SupportedCurrency) || "USD"
   );
+  const [siblingCount, setSiblingCount] = useState(2);
+  const [calcPlanIdx, setCalcPlanIdx] = useState(1);
+
+  // Auto-detect visitor currency from browser timezone (manual switch always overrides)
+  useEffect(() => {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      if (tz.includes("London")) setCurrency("GBP");
+      else if (tz.includes("Toronto") || tz.includes("Vancouver")) setCurrency("CAD");
+      else if (tz.includes("Australia")) setCurrency("AUD");
+      else if (tz.includes("Karachi") || tz.includes("Lahore")) setCurrency("PKR");
+    } catch {
+      // ignore
+    }
+  }, []);
 
   return (
     <div className="space-y-16 py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -74,19 +89,71 @@ export default function PricingPage() {
         ))}
       </div>
 
-      {/* Pricing Transparency & Payment Policy Note */}
-      <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-6 text-xs text-amber-950 space-y-2 max-w-4xl mx-auto">
-        <div className="flex items-center gap-2 font-bold text-amber-900 text-sm">
-          <ShieldAlert className="w-4 h-4 text-amber-700" />
-          <span>{t("Important Notice Regarding Fees & Payment Processing", "فیس اور ادائیگی سے متعلق اہم وضاحتی نوٹ")}</span>
-        </div>
-        <p className="leading-relaxed">
-          {t(
-            "The rates presented above are indicative baseline guidelines. Humna Academy does not charge credit cards directly on this website. Monthly tuition is confirmed and billed only after you complete your free trial class and confirm your designated teacher's schedule. Payment instructions are provided directly by academy administration.",
-            "اوپر دی گئی فیس بنیادی رہنمائی کے لیے ہے۔ ویب سائٹ پر کارڈ سے براہ راست فیس نہیں کاٹی جاتی۔ مفت ٹرائل اور شیڈول کی تصدیق کے بعد اکیڈمی انتظامیہ ادائیگی کی ہدایات فراہم کرتی ہے۔"
-          )}
-        </p>
-      </div>
+      {/* Sibling Discount Calculator */}
+      {pricingPlans.length > 0 && (() => {
+        const activePlan = pricingPlans[Math.min(calcPlanIdx, pricingPlans.length - 1)] || pricingPlans[0];
+        const currMeta = PRICING_CURRENCIES.find((c) => c.code === currency) || PRICING_CURRENCIES[0];
+        const baseFee = Number(activePlan.monthlyFees[currency] || activePlan.monthlyFees.USD || 0);
+        const discountPct = siblingCount >= 3 ? 15 : siblingCount === 2 ? 10 : 0;
+        const rawTotal = baseFee * siblingCount;
+        const discountedTotal = Math.round(rawTotal * (1 - discountPct / 100) * 100) / 100;
+        const savedAmount = Math.round((rawTotal - discountedTotal) * 100) / 100;
+        return (
+          <section className="bg-gradient-to-r from-emerald-50 to-amber-50/50 rounded-3xl p-6 sm:p-8 border border-brand-border/80 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-7 space-y-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-emerald">
+                <Percent className="w-3.5 h-3.5" /> Interactive Family &amp; Sibling Fee Calculator
+              </span>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-gray-900">
+                Calculate Multi-Child Family Tuition ({currency})
+              </h2>
+              <p className="text-xs text-gray-600">
+                10% discount automatically applied for 2 siblings; 15% discount for 3+ children enrolled in the same family. Zero registration or hidden fees.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                <div>
+                  <label className="font-bold block mb-1 text-gray-700">Number of Students</label>
+                  <select
+                    value={siblingCount}
+                    onChange={(e) => setSiblingCount(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
+                  >
+                    <option value={1}>1 Student (Standard Rate)</option>
+                    <option value={2}>2 Siblings (10% Family Discount)</option>
+                    <option value={3}>3 Siblings (15% Family Discount)</option>
+                    <option value={4}>4 Siblings (15% Family Discount)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold block mb-1 text-gray-700">Plan Tier</label>
+                  <select
+                    value={calcPlanIdx}
+                    onChange={(e) => setCalcPlanIdx(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
+                  >
+                    {pricingPlans.map((pl, idx) => (
+                      <option key={pl.id} value={idx}>
+                        {pl.name} ({currMeta.symbol}{pl.monthlyFees[currency] || pl.monthlyFees.USD}/mo)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="lg:col-span-5 p-6 rounded-2xl bg-brand-deep text-white text-center space-y-1.5 shadow-md">
+              <p className="text-[11px] uppercase tracking-wider text-brand-gold font-bold">Estimated Family Monthly Total</p>
+              <p className="text-4xl font-extrabold">{currMeta.symbol}{discountedTotal}</p>
+              {discountPct > 0 ? (
+                <p className="text-xs text-emerald-200">
+                  Includes {discountPct}% Sibling Discount (You save {currMeta.symbol}{savedAmount}/month)
+                </p>
+              ) : (
+                <p className="text-xs text-emerald-200">Standard monthly tuition • No hidden fees</p>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Trust & Guarantee Badges */}
       <TrustBadges />

@@ -30,6 +30,7 @@ export async function GET() {
       messagesRes,
       notificationsRes,
       activityRes,
+      feesRes,
     ] = await Promise.all([
       listCollection("students", token, 300),
       listCollection("teachers", token, 200),
@@ -40,6 +41,7 @@ export async function GET() {
       listCollection("contactMessages", token, 300),
       listCollection("notifications", token, 100),
       listCollection("activityLogs", token, 50),
+      listCollection("feeRecords", token, 500),
     ]);
 
     const students = studentsRes.docs.map((d) => d.data);
@@ -51,6 +53,34 @@ export async function GET() {
     const messages = messagesRes.docs.map((d) => d.data);
     const notifications = notificationsRes.docs.map((d) => d.data);
     const activities = activityRes.docs.map((d) => d.data);
+    const fees = feesRes.docs.map((d) => d.data);
+
+    const currentMonthPrefix = new Date().toISOString().slice(0, 7); // YYYY-MM
+    const todayIso = new Date().toISOString().slice(0, 10);
+    let collectedThisMonth = 0;
+    let outstandingAmount = 0;
+    let overdueCount = 0;
+    let dueCount = 0;
+    let paidThisMonthCount = 0;
+    for (const f of fees as any[]) {
+      const amt = Number(f.netAmount ?? String(f.amount || "0").replace(/[^0-9.]/g, "")) || 0;
+      const effectiveStatus = f.status === "due" && f.dueDate && todayIso > f.dueDate ? "overdue" : f.status;
+      if (effectiveStatus === "paid") {
+        const paidInCurrentMonth =
+          String(f.paymentDate || f.paidAt || "").startsWith(currentMonthPrefix) ||
+          String(f.month || "").startsWith(currentMonthPrefix);
+        if (paidInCurrentMonth) {
+          collectedThisMonth += amt;
+          paidThisMonthCount += 1;
+        }
+      } else if (effectiveStatus === "overdue") {
+        overdueCount += 1;
+        outstandingAmount += amt;
+      } else if (effectiveStatus === "due" || effectiveStatus === "verifying") {
+        dueCount += 1;
+        outstandingAmount += amt;
+      }
+    }
 
     // Sort trials newest first
     trials.sort(
@@ -65,9 +95,10 @@ export async function GET() {
         new Date(a.timestamp || a.createdAt || 0).getTime()
     );
 
-    const pendingTrials = trials.filter(
-      (t: any) => !t.status || t.status === "New" || t.status === "Pending" || t.status === "Contacted"
-    );
+    const pendingTrials = trials.filter((t: any) => {
+      const s = String(t.status || "New").trim().toLowerCase();
+      return s === "new" || s === "pending";
+    });
 
     const publishedTestimonials = testimonials.filter(
       (item: any) => item.status === "published" && item.approvalStatus === "approved"
@@ -141,6 +172,13 @@ export async function GET() {
         totalContactMessages: messages.length,
         unreadMessages: messages.filter((m: any) => m.status === "New").length,
         unreadNotifications,
+        feeSummary: {
+          collectedThisMonth: Math.round(collectedThisMonth * 100) / 100,
+          outstandingAmount: Math.round(outstandingAmount * 100) / 100,
+          overdueCount,
+          dueCount,
+          paidThisMonthCount,
+        },
       },
       charts: {
         monthlyTrials,

@@ -1,4 +1,4 @@
-export type Language = 'en' | 'ur';
+export type Language = 'en' | 'ur' | 'ar';
 
 export type PublishStatus = 'published' | 'draft';
 
@@ -11,6 +11,13 @@ export interface Course {
   category: 'Foundation' | 'Recitation & Rules' | 'Recitation & Tajweed' | 'Memorization' | 'Advanced Studies' | 'Islamic Knowledge';
   shortDescription: string;
   fullOverview: string;
+  whoIsItFor?: string;
+  priceDisplay?: string;
+  ageRange?: string;
+  durationWeeks?: number;
+  assignedTeacherName?: string;
+  sampleLessonUrl?: string;
+  sampleLessonLabel?: string;
   targetAudience: string[];
   learningObjectives: string[];
   curriculum: {
@@ -36,6 +43,12 @@ export interface Course {
   updatedAt?: string;
 }
 
+export interface TeacherAvailabilitySlot {
+  day: string;        // 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun'
+  startTime: string;  // 24h 'HH:mm', e.g. '15:00'
+  endTime: string;    // 24h 'HH:mm', e.g. '21:00'
+}
+
 export interface TeacherProfile {
   id: string;
   name: string;
@@ -44,22 +57,57 @@ export interface TeacherProfile {
   gender: 'Male' | 'Female';
   title: string;
   photoUrl?: string;
+  photoConsent?: boolean;      // Photo displayed publicly only when true
+  introMediaUrl?: string;      // Intro video or recitation audio URL
   bio: string;
   qualifications: string[];
   experienceYears: string;
   specialization: string[];
   languages: string[];
   availability: string;
+  availabilitySlots?: TeacherAvailabilitySlot[];
+  timezone?: string;
   assignedCourses?: string[];
   isPlaceholder: boolean;
+  isSample?: boolean;
+  isDemo?: boolean;
   status?: PublishStatus;
-  active?: boolean;
   displayOrder?: number;
-  portalUsername?: string;     // Teacher Login Username
-  portalPassword?: string;     // Teacher Login Password
+  // Performance metrics (non-sensitive aggregates)
+  avgParentRating?: number;
+  parentRatingsCount?: number;
+  conversionRatePct?: number;
+  // Private admin/teacher fields live in `teacherPrivate/{id}`; kept optional in Admin merged UI only:
+  portalUsername?: string;
+  authUid?: string;
+  authEmail?: string;
+  hasPortalAccount?: boolean;
+  mustChangePassword?: boolean;
+  tempPasswordExpiresAt?: string;
+  passwordUpdatedAt?: string;
   phone?: string;
   email?: string;
+  perClassRate?: number;
+  salaryCurrency?: string;
   createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface TeacherPrivateRecord {
+  teacherId: string;
+  portalUsername?: string;
+  authUid?: string;
+  authEmail?: string;
+  hasPortalAccount?: boolean;
+  mustChangePassword?: boolean;
+  tempPasswordExpiresAt?: string;
+  passwordUpdatedAt?: string;
+  phone?: string;
+  email?: string;
+  photoConsent?: boolean;
+  perClassRate?: number;
+  salaryCurrency?: string;
+  isDemo?: boolean;
   updatedAt?: string;
 }
 
@@ -119,12 +167,16 @@ export interface TrialBookingPayload {
   country: string;
   preferredCourse: string;
   readingLevel: 'Complete Beginner' | 'Can read letters' | 'Slow reading' | 'Fluent' | 'Advanced';
-  preferredTeacher: 'male' | 'female' | 'no_preference';
+  preferredTeacher: 'male' | 'female' | 'no_preference' | string;
   preferredLanguage: string;
   preferredDays: string[];
   preferredTime: string;
+  trialDate?: string;
+  trialTime?: string;
+  source?: string;
   timeZone: string;
   additionalMessage?: string;
+  referralCode?: string;
   consentAgreed: boolean;
 }
 
@@ -143,8 +195,14 @@ export interface TrialRequestRecord extends Omit<TrialBookingPayload, 'consentAg
   status: TrialStatus;
   assignedTeacherId?: string;
   assignedTeacherName?: string;
+  trialDate?: string;          // YYYY-MM-DD
+  trialTime?: string;          // HH:mm (24h) or slot label
+  trialTimezone?: string;      // IANA timezone
+  meetingLink?: string;        // Zoom / Google Meet link
   internalNotes?: string;
   source?: string;
+  referralCode?: string;
+  followUpDueDate?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -178,14 +236,35 @@ export interface StudentRecord {
   selectedCourse: string;
   assignedTeacherId?: string;
   assignedTeacherName?: string;
-  classTime?: string;          // e.g. "05:00 PM"
-  classDays?: string;          // e.g. "Monday, Wednesday, Friday"
-  classDuration?: string;      // e.g. "30 mins"
+  weekdays?: string[];         // Structured: ['Mon', 'Wed', 'Fri']
+  startTime?: string;          // Structured 24h: '17:00'
+  durationMinutes?: number;    // Structured: 30 | 45 | 60
+  classTime?: string;          // Computed display string e.g. "05:00 PM"
+  classDays?: string;          // Computed display string e.g. "Mon, Wed, Fri"
+  classDuration?: string;      // Computed display string e.g. "30 mins"
   meetingLink?: string;        // Zoom / Google Meet link
   portalUsername?: string;     // Student Login Username
-  portalPassword?: string;     // Student Login Password
+  authUid?: string;            // Firebase Auth UID (passwords NEVER stored in Firestore)
+  authEmail?: string;          // Firebase Auth login email
+  hasPortalAccount?: boolean;
+  mustChangePassword?: boolean;
+  tempPasswordExpiresAt?: string;
+  passwordUpdatedAt?: string;
+  isDemo?: boolean;
+  // Progress visualization & motivation fields
+  qaidaLesson?: number;        // 1..30
+  nazraJuz?: number;           // 1..30
+  hifzCompletedJuz?: number[]; // e.g. [30, 29]
+  attendanceStreak?: number;
+  earnedBadges?: string[];
+  referralCode?: string;
   monthlyFee?: string;         // e.g. "45" or "5000"
   feeCurrency?: string;        // e.g. "USD", "GBP", "PKR"
+  feeDueDay?: number;          // 1..28 monthly due day
+  siblingDiscountPct?: number; // e.g. 10 for 10% family sibling discount
+  discountAmount?: number;     // Flat student discount override
+  familyId?: string;           // Family/guardian identifier for sibling grouping
+  makeupBalance?: number;      // Available makeup class credits
   enrollmentDate: string;
   status: StudentStatus;
   adminNotes?: string;
@@ -208,16 +287,38 @@ export interface DailyClassReport {
   tajweedMistakes?: number;
   rating: number; // 1 to 5
   teacherNotes?: string;
+  homeworkTask?: string;
+  homeworkDoneByParent?: boolean;
+  homeworkDoneAt?: string;
+  teacherAuthUid?: string;
+  authUid?: string;
+  isDemo?: boolean;
+  createdAt: string;
+}
+
+export interface PortalMessageRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  teacherId: string;
+  teacherName: string;
+  authUid?: string;
+  teacherAuthUid?: string;
+  senderRole: 'parent' | 'teacher' | 'admin';
+  senderName: string;
+  message: string;
+  isDemo?: boolean;
   createdAt: string;
 }
 
 export interface LeaveRequestRecord {
   id: string;
-  studentId: string;
-  studentName: string;
+  requesterRole?: 'student' | 'teacher';
+  studentId?: string;
+  studentName?: string;
   teacherId?: string;
   teacherName?: string;
-  type: 'leave' | 'reschedule';
+  type: 'leave' | 'reschedule' | 'absence' | 'cancel_class';
   date: string;
   preferredNewTime?: string;
   reason: string;
@@ -227,18 +328,167 @@ export interface LeaveRequestRecord {
   updatedAt: string;
 }
 
+export type FeeStatus = 'paid' | 'due' | 'overdue' | 'waived' | 'verifying';
+
 export interface FeeRecord {
   id: string;
   studentId: string;
   studentName: string;
-  month: string;
-  amount: string;
+  familyId?: string;
+  month: string;               // e.g. "2026-12" or "December 2026"
+  amount: string;              // Base or final payable amount string
+  grossAmount?: number;
+  siblingDiscountPct?: number;
+  discountAmount?: number;
+  netAmount?: number;
   currency: string;
-  status: 'paid' | 'due' | 'verifying';
+  dueDate?: string;            // YYYY-MM-DD
+  dueDay?: number;             // 1..28
+  status: FeeStatus;
+  paymentDate?: string;        // YYYY-MM-DD
+  paymentMethod?: string;      // 'Bank Transfer' | 'Card / Stripe' | 'Wise' | 'JazzCash / EasyPaisa' | 'Cash' | 'PayPal'
+  receiptNumber?: string;      // e.g. 'REC-202612-001'
   receiptUrl?: string;
   paidAt?: string;
   notes?: string;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface MakeupClassRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  teacherId: string;
+  teacherName: string;
+  originalDate: string;
+  cancelledBy: 'student' | 'teacher' | 'admin';
+  reason: string;
+  status: 'credit_available' | 'scheduled' | 'completed' | 'expired';
+  makeupDate?: string;         // YYYY-MM-DD
+  makeupStartTime?: string;    // HH:mm
+  durationMinutes?: number;
+  timezone?: string;
+  meetingLink?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type ExamType =
+  | 'Qaida test'
+  | 'Nazra test'
+  | 'Tajweed test'
+  | 'Hifz test (Sabaq, Sabqi, Manzil)'
+  | 'Monthly review';
+
+export interface ExamRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  teacherId?: string;
+  teacherName?: string;
+  type: ExamType;
+  date: string;                // YYYY-MM-DD
+  score: string;               // e.g. "92/100" or "A+"
+  maxScore?: number;
+  numericScore?: number;
+  sabaqScore?: string;
+  sabqiScore?: string;
+  manzilScore?: string;
+  examinerNotes: string;
+  result: 'Pass' | 'Needs work';
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface MonthlyParentReport {
+  id: string;
+  studentId: string;
+  studentName: string;
+  parentName?: string;
+  courseName: string;
+  teacherId?: string;
+  teacherName?: string;
+  month: string;               // YYYY-MM
+  classesHeld: number;
+  classesAttended: number;
+  classesAbsent: number;
+  classesLeave: number;
+  attendanceRatePct: number;
+  sabaqSummary: string;
+  averageRating: number;
+  examSummaries: {
+    id: string;
+    date: string;
+    type: string;
+    score: string;
+    result: string;
+    examinerNotes?: string;
+  }[];
+  feeStatus: string;
+  feeDetails?: string;
+  progressSnapshot?: {
+    qaidaLesson?: number;
+    nazraJuz?: number;
+    hifzCompletedJuz?: number[];
+    attendanceStreak?: number;
+    earnedBadges?: string[];
+  };
+  teacherComment: string;
+  published: boolean;
+  generatedAt: string;
+  updatedAt?: string;
+}
+
+export type ReminderType = 'trial_1d' | 'trial_1h' | 'class_upcoming' | 'fee_2d' | 'fee_overdue' | 'manual';
+
+export interface ReminderRecord {
+  id: string;
+  targetType: 'student' | 'trial';
+  targetId: string;
+  targetName: string;
+  whatsappNumber?: string;
+  email?: string;
+  reminderType: ReminderType;
+  channel: 'in_app' | 'whatsapp' | 'email';
+  title: string;
+  message: string;
+  scheduledFor?: string;
+  status: 'pending' | 'sent' | 'logged';
+  sentAt?: string;
+  createdAt: string;
+}
+
+export interface TeacherAttendanceRecord {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  date: string;                // YYYY-MM-DD
+  classesScheduled: number;
+  classesTaught: number;
+  cancelledClasses: number;
+  status: 'Present' | 'Partial' | 'Leave' | 'Absent';
+  notes?: string;
+  createdAt: string;
+}
+
+export interface TeacherSalaryRecord {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  month: string;               // YYYY-MM
+  baseAmount: number;
+  bonusAmount?: number;
+  deductions?: number;
+  netAmount: number;
+  currency: string;
+  classesCount?: number;
+  status: 'pending' | 'paid';
+  paidDate?: string;
+  paymentMethod?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface TestimonialRecord {
@@ -249,6 +499,7 @@ export interface TestimonialRecord {
   profileImage?: string;
   courseName: string;
   rating?: number;
+  isSample?: boolean;
   approvalStatus: 'pending' | 'approved' | 'rejected';
   status: PublishStatus;
   createdAt: string;
@@ -369,22 +620,86 @@ export interface WebsiteContentData {
     descUr: string;
   }[];
   statistics: {
+    id?: string;
     labelEn: string;
     labelUr: string;
+    labelAr?: string;
     value: string;
+    enabled?: boolean;
+    isSample?: boolean;
+    source?: 'manual' | 'firestore_courses' | 'firestore_students' | 'firestore_teachers';
   }[];
+  trustBadges?: {
+    enabled: boolean;
+    showSampleLabel: boolean;
+    items: {
+      id: string;
+      titleEn: string;
+      titleUr: string;
+      titleAr?: string;
+      descEn: string;
+      descUr: string;
+      descAr?: string;
+      icon: string;
+      enabled: boolean;
+      isSample: boolean;
+    }[];
+  };
+  introVideo?: {
+    enabled: boolean;
+    titleEn: string;
+    titleUr: string;
+    titleAr?: string;
+    subtitleEn: string;
+    videoUrl: string;
+    isSamplePlaceholder: boolean;
+  };
+  freeResources?: {
+    id: string;
+    title: string;
+    category: string;
+    description: string;
+    downloadUrl: string;
+    fileType: 'PDF' | 'Audio' | 'Link';
+    enabled: boolean;
+  }[];
+  policies?: {
+    privacyPolicyMarkdown: string;
+    termsPolicyMarkdown: string;
+    safeguardingPolicyMarkdown: string;
+    lastUpdated?: string;
+  };
+  videoTestimonialUrl?: string;
+  googleReviewsUrl?: string;
+  seasonalBanner?: {
+    enabled: boolean;
+    title: string;
+    subtitle: string;
+    ctaText: string;
+    ctaLink: string;
+  };
   updatedAt?: string;
 }
+
+export type ThemePreset = 'emerald-gold' | 'royal-navy' | 'warm-burgundy' | 'olive-sand';
 
 export interface WebsiteSettingsData {
   academyName: string;
   tagline: string;
+  siteUrl: string;
+  themePreset?: ThemePreset;
   logoUrl: string;
   faviconUrl: string;
   siteTitle: string;
   metaDescription: string;
   defaultLanguage: Language;
   defaultCurrency: 'USD' | 'GBP' | 'CAD' | 'AUD' | 'PKR';
+  googleReviewsUrl?: string;
+  seasonalBanner?: {
+    enabled: boolean;
+    badge?: string;
+    text: string;
+  };
   whatsappNumber: string;
   phoneDisplay: string;
   contactEmail: string;

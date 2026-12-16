@@ -33,13 +33,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const course = await findCourse(params.slug);
   if (!course) {
-    return { title: "Course Not Found | Humna Academy" };
+    return { title: "Course Not Found" };
   }
   return {
-    title: `${course.title} | Humna Academy`,
+    title: course.title,
     description: course.shortDescription,
     openGraph: {
-      title: `${course.title} | Humna Academy`,
+      title: course.title,
       description: course.shortDescription,
     },
   };
@@ -83,6 +83,21 @@ export default async function CourseDetailPage({
             <span className="px-3 py-1 rounded-full bg-white/10 text-brand-cream text-xs font-semibold">
               Level: {course.level}
             </span>
+            {course.priceDisplay && (
+              <span className="px-3 py-1 rounded-full bg-amber-400 text-emerald-950 text-xs font-bold">
+                {course.priceDisplay}
+              </span>
+            )}
+            {course.ageRange && (
+              <span className="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-medium">
+                {course.ageRange}
+              </span>
+            )}
+            {course.durationWeeks ? (
+              <span className="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-medium">
+                Est. {course.durationWeeks} weeks
+              </span>
+            ) : null}
           </div>
 
           <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
@@ -96,6 +111,33 @@ export default async function CourseDetailPage({
           <p className="text-sm sm:text-base text-brand-cream/90 leading-relaxed max-w-2xl">
             {course.shortDescription}
           </p>
+
+          {course.whoIsItFor && (
+            <div className="p-3.5 rounded-2xl bg-white/10 border border-white/15 text-xs text-brand-cream max-w-2xl">
+              <strong className="text-brand-gold">Who is this course for? </strong>
+              {course.whoIsItFor}
+            </div>
+          )}
+
+          {(course.assignedTeacherName || course.sampleLessonUrl) && (
+            <div className="flex flex-wrap items-center gap-4 text-xs text-brand-cream/90 pt-1">
+              {course.assignedTeacherName && (
+                <span>
+                  <strong>Lead Instructor Slot:</strong> {course.assignedTeacherName}
+                </span>
+              )}
+              {course.sampleLessonUrl && (
+                <a
+                  href={course.sampleLessonUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-amber-200 font-bold"
+                >
+                  ▶ {course.sampleLessonLabel || "Listen / Watch Sample Lesson"}
+                </a>
+              )}
+            </div>
+          )}
 
           <div className="pt-4 flex flex-wrap items-center gap-4">
             <Link

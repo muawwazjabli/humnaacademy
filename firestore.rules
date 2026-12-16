@@ -2,9 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper: Check if the signed-in user exists in admins collection and is active
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function isDemoToken() {
+      return isSignedIn() && request.auth.token.isDemo == true;
     }
 
     function adminDoc() {
@@ -33,37 +36,56 @@ service cloud.firestore {
          adminDoc().data.role == 'editor');
     }
 
+    function ownsStudentRecord(studentId) {
+      return isSignedIn() && !isDemoToken() &&
+        exists(/databases/$(database)/documents/students/$(studentId)) &&
+        get(/databases/$(database)/documents/students/$(studentId)).data.authUid == request.auth.uid &&
+        get(/databases/$(database)/documents/students/$(studentId)).data.isDemo != true;
+    }
+
+    function teachesForRecord(teacherId) {
+      return isSignedIn() && !isDemoToken() &&
+        exists(/databases/$(database)/documents/teacherPrivate/$(teacherId)) &&
+        get(/databases/$(database)/documents/teacherPrivate/$(teacherId)).data.authUid == request.auth.uid &&
+        get(/databases/$(database)/documents/teacherPrivate/$(teacherId)).data.isDemo != true;
+    }
+
     // 1. Admin Users Collection — Strictly controlled by Super Admin
-    // An admin can read their own profile to validate login; never modify their own role or permissions.
     match /admins/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
       allow create, update, delete: if isSuperAdmin();
     }
 
-    // 2. Public Website Catalog Collections (Read published only; Write by authorized Admin)
+    // 2. Public Website Catalog Collections (Published only for public reads)
     match /courses/{docId} {
-      allow read: if resource.data.status != 'draft' || isActiveAdmin();
+      allow read: if resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isAdminOrSuper();
     }
 
+    // Split teachers: public profile only (`published` only); private contact/auth/payroll in teacherPrivate
     match /teachers/{docId} {
-      allow read: if (resource.data.status == 'published' && resource.data.active == true) || isActiveAdmin();
+      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow create, update, delete: if isAdminOrSuper();
+    }
+
+    match /teacherPrivate/{docId} {
+      allow read: if isAdminOrSuper() || (isSignedIn() && !isDemoToken() && resource.data.authUid == request.auth.uid);
       allow create, update, delete: if isAdminOrSuper();
     }
 
     match /pricingPlans/{docId} {
-      allow read: if resource.data.status != 'draft' || isActiveAdmin();
+      allow read: if resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isAdminOrSuper();
     }
 
     match /blogs/{docId} {
-      allow read: if resource.data.status != 'draft' || isActiveAdmin();
+      allow read: if resource.data.status == 'published' || isActiveAdmin();
       allow create, update: if isEditorOrAbove();
       allow delete: if isAdminOrSuper();
     }
 
     match /faqs/{docId} {
-      allow read: if resource.data.status != 'draft' || isActiveAdmin();
+      allow read: if resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isEditorOrAbove();
     }
 
@@ -77,43 +99,67 @@ service cloud.firestore {
       allow create, update, delete: if isEditorOrAbove();
     }
 
+    // WebsiteContent & Settings: restrict public reads strictly to public singletons (checklist/internal docs admin-only)
     match /websiteContent/{docId} {
-      allow read: if true;
+      allow read: if docId == 'main' || isActiveAdmin();
       allow create, update, delete: if isEditorOrAbove();
     }
 
     match /settings/{docId} {
-      allow read: if true;
-      allow create, update, delete: if isSuperAdmin();
+      allow read: if docId == 'general' || isActiveAdmin();
+      allow create, update, delete: if isSuperAdmin() || (docId == 'templateChecklist' && isActiveAdmin());
     }
 
-    // 3. Private Student Records — Authorized Staff Only
+    // 3. Student Records — Scoped by Firebase Auth UID (Demo accounts strictly isolated)
     match /students/{studentId} {
-      allow read, write: if isAdminOrSuper();
+      allow read: if isAdminOrSuper()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || (isSignedIn() && !isDemoToken() && resource.data.authUid == request.auth.uid && resource.data.isDemo != true);
+      allow create, update, delete: if isAdminOrSuper();
     }
 
-    // 4. Trial Requests — Public Create Only (with required field validation); Private Read/Manage
+    // 4. Trial Requests — Public Create Only (field whitelist, length caps, status == 'New', server timestamp)
     match /trial_requests/{docId} {
-      allow create: if request.resource.data.fullName is string
+      allow create: if request.resource.data.keys().hasOnly([
+          'referenceId', 'fullName', 'ageGroup', 'studentAge', 'parentName',
+          'email', 'whatsappNumber', 'country', 'preferredCourse', 'readingLevel',
+          'preferredTeacher', 'preferredLanguage', 'preferredDays', 'preferredTime',
+          'trialDate', 'trialTime', 'trialTimezone', 'timeZone',
+          'additionalMessage', 'referralCode', 'status', 'source', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.fullName is string
         && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 120
         && request.resource.data.whatsappNumber is string
-        && request.resource.data.whatsappNumber.size() >= 7;
+        && request.resource.data.whatsappNumber.size() >= 7
+        && request.resource.data.whatsappNumber.size() <= 25
+        && request.resource.data.preferredCourse is string
+        && request.resource.data.preferredCourse.size() <= 150
+        && (!('additionalMessage' in request.resource.data) || request.resource.data.additionalMessage.size() <= 1500)
+        && request.resource.data.status == 'New'
+        && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdminOrSuper();
     }
 
-    // 5. Contact Messages — Public Create Only (with validation); Private Read/Manage
+    // 5. Contact Messages — Public Create Only (field whitelist, size caps, status == 'New', server timestamp)
     match /contactMessages/{docId} {
-      allow create: if request.resource.data.name is string
+      allow create: if request.resource.data.keys().hasOnly([
+          'name', 'email', 'phone', 'subject', 'message', 'status', 'internalNotes', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 120
         && request.resource.data.message is string
-        && request.resource.data.message.size() >= 5;
+        && request.resource.data.message.size() >= 5
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.status == 'New'
+        && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdminOrSuper();
     }
 
-    // 6. Notifications & Activity Logs — Admin Internal Only
+    // 6. Notifications & Activity Logs — Admin Internal Only (No public notification injection)
     match /notifications/{docId} {
-      allow create: if true; // Created on new form submissions
-      allow read, update, delete: if isActiveAdmin();
+      allow read, create, update, delete: if isActiveAdmin();
     }
 
     match /activityLogs/{docId} {
@@ -122,17 +168,102 @@ service cloud.firestore {
       allow update, delete: if false; // Immutable audit trail
     }
 
-    // 7. Academic Progress, Leaves & Fees
+    // 7. Academic Progress, Leaves & Fees — Ownership & Demo-Isolated Scoped Rules
     match /dailyReports/{docId} {
-      allow read, write: if isSignedIn() || isActiveAdmin();
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || ownsStudentRecord(resource.data.studentId)
+        || teachesForRecord(resource.data.teacherId);
+      allow create: if (isAdminOrSuper() || teachesForRecord(request.resource.data.teacherId))
+        && request.resource.data.isDemo != true;
+      allow update: if isAdminOrSuper()
+        || teachesForRecord(resource.data.teacherId)
+        || (ownsStudentRecord(resource.data.studentId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['homeworkDoneByParent', 'homeworkDoneAt']));
+      allow delete: if isAdminOrSuper();
     }
 
     match /leaveRequests/{docId} {
-      allow read, write: if isSignedIn() || isActiveAdmin();
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || ownsStudentRecord(resource.data.studentId)
+        || teachesForRecord(resource.data.teacherId);
+      allow create: if (isAdminOrSuper()
+          || ownsStudentRecord(request.resource.data.studentId)
+          || teachesForRecord(request.resource.data.teacherId))
+        && request.resource.data.isDemo != true;
+      allow update: if isAdminOrSuper() || teachesForRecord(resource.data.teacherId);
+      allow delete: if isAdminOrSuper();
     }
 
+    // Fee ledger: Students may only read their own ledger; ONLY Admins can create/modify fees
     match /feeRecords/{docId} {
-      allow read, write: if isSignedIn() || isActiveAdmin();
+      allow read: if isAdminOrSuper()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || ownsStudentRecord(resource.data.studentId);
+      allow create, update, delete: if isAdminOrSuper();
+    }
+
+    // 8. Operations Core & Safe Messaging Collections
+    match /exams/{docId} {
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || ownsStudentRecord(resource.data.studentId)
+        || teachesForRecord(resource.data.teacherId);
+      allow create, update: if isAdminOrSuper() || teachesForRecord(request.resource.data.teacherId);
+      allow delete: if isAdminOrSuper();
+    }
+
+    match /makeups/{docId} {
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || ownsStudentRecord(resource.data.studentId)
+        || teachesForRecord(resource.data.teacherId);
+      allow create, update: if isAdminOrSuper() || teachesForRecord(request.resource.data.teacherId);
+      allow delete: if isAdminOrSuper();
+    }
+
+    match /parentReports/{docId} {
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || (ownsStudentRecord(resource.data.studentId) && resource.data.published != false)
+        || teachesForRecord(resource.data.teacherId);
+      allow create, update, delete: if isAdminOrSuper();
+    }
+
+    // Safe Parent <-> Teacher Messages (Admin visible & logged; no direct child-only chat)
+    match /portalMessages/{docId} {
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || ownsStudentRecord(resource.data.studentId)
+        || teachesForRecord(resource.data.teacherId);
+      allow create: if (isAdminOrSuper()
+          || ownsStudentRecord(request.resource.data.studentId)
+          || teachesForRecord(request.resource.data.teacherId))
+        && request.resource.data.isDemo != true;
+      allow update, delete: if isAdminOrSuper();
+    }
+
+    match /reminders/{docId} {
+      allow read: if isActiveAdmin()
+        || (isDemoToken() && resource.data.isDemo == true)
+        || (resource.data.targetType == 'student' && ownsStudentRecord(resource.data.targetId))
+        || (resource.data.targetType == 'teacher' && teachesForRecord(resource.data.targetId));
+      allow create, update, delete: if isAdminOrSuper();
+    }
+
+    match /teacherAttendance/{docId} {
+      allow read: if isAdminOrSuper() || teachesForRecord(resource.data.teacherId);
+      allow write: if isAdminOrSuper();
+    }
+
+    match /teacherSalaries/{docId} {
+      allow read, write: if isAdminOrSuper();
+    }
+
+    match /resources/{docId} {
+      allow read: if true;
+      allow write: if isEditorOrAbove();
     }
   }
 }

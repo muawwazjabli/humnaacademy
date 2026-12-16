@@ -18,19 +18,25 @@ import {
   Video,
   Copy,
   Check,
-  EyeOff,
   Award,
   BookOpen,
   DollarSign,
   Star,
+  Send,
+  ShieldCheck,
+  ExternalLink,
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { CertificateModal } from "@/components/CertificateModal";
 import { exportRecordsToCSV } from "@/lib/csv-export";
-import { Course, StudentRecord, StudentStatus, TeacherProfile, DailyClassReport } from "@/types";
-import { COMMON_TIMEZONES } from "@/lib/constants";
+import { Course, FeeRecord, StudentRecord, StudentStatus, TeacherProfile, DailyClassReport } from "@/types";
+import { COMMON_TIMEZONES, COUNTRIES_LIST, DURATION_OPTIONS } from "@/lib/constants";
+import { WEEKDAY_KEYS, extractStudentSchedule, format24hTo12h, getHalfHourTimeOptions } from "@/lib/schedule-utils";
+import { PaginationBar } from "@/components/PaginationBar";
+
+const TIME_SLOTS = getHalfHourTimeOptions();
 
 const STUDENT_STATUSES: StudentStatus[] = ["Active", "Pending", "Completed", "Inactive"];
 
@@ -39,21 +45,27 @@ const EMPTY_STUDENT: Partial<StudentRecord> = {
   parentName: "",
   email: "",
   whatsappNumber: "",
-  country: "",
+  country: "United Kingdom",
   timeZone: "Asia/Karachi",
   age: "",
   gender: "Prefer not to say",
   selectedCourse: "Quran Reading Course (Nazra)",
   assignedTeacherId: "",
   assignedTeacherName: "",
-  classTime: "",
+  weekdays: ["Mon", "Wed", "Fri"],
+  startTime: "17:00",
+  durationMinutes: 30,
+  classTime: "05:00 PM",
   classDays: "Mon, Wed, Fri",
   classDuration: "30 mins",
   meetingLink: "",
   portalUsername: "",
-  portalPassword: "",
-  monthlyFee: "40",
+  monthlyFee: "45",
   feeCurrency: "USD",
+  feeDueDay: 5,
+  siblingDiscountPct: 0,
+  discountAmount: 0,
+  familyId: "",
   enrollmentDate: new Date().toISOString().slice(0, 10),
   status: "Active",
   adminNotes: "",
@@ -64,30 +76,85 @@ export default function AdminStudentsPage() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [feesByStudent, setFeesByStudent] = useState<Record<string, FeeRecord>>({});
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [courseFilter, setCourseFilter] = useState("All");
+  const [feeFilter, setFeeFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [isNew, setIsNew] = useState(true);
   const [form, setForm] = useState<Partial<StudentRecord>>(EMPTY_STUDENT);
   const [saving, setSaving] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [copiedCreds, setCopiedCreds] = useState(false);
 
-  const generateStudentPassword = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-    let pass = "HA@";
-    for (let i = 0; i < 6; i++) {
-      pass += chars.charAt(Math.floor(Math.random() * chars.length));
+  const [issuingResetId, setIssuingResetId] = useState<string | null>(null);
+  const [generatedTempCreds, setGeneratedTempCreds] = useState<{
+    tempPassword: string;
+    expiresAt: string;
+    whatsappUrl: string;
+    portalUsername: string;
+  } | null>(null);
+  const [copiedResetLink, setCopiedResetLink] = useState(false);
+  const [linkParentStudentId, setLinkParentStudentId] = useState("");
+
+  const issueStudentPasswordReset = async (
+    studentId: string,
+    portalUsername?: string,
+    email?: string,
+    existingParentId?: string
+  ) => {
+    setIssuingResetId(studentId);
+    setGeneratedTempCreds(null);
+    const targetStudent = students.find((s) => s.id === studentId) || form;
+    try {
+      const res = await fetch("/api/admin/portal-credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: targetStudent?.hasPortalAccount ? "reset" : "admit",
+          role: "student",
+          recordId: studentId,
+          portalUsername,
+          portalEmail: email,
+          linkSiblingStudentId: existingParentId || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to generate temporary password.");
+      if (json.tempPassword) {
+        setGeneratedTempCreds({
+          tempPassword: json.tempPassword,
+          expiresAt: json.expiresAt || "",
+          whatsappUrl: json.whatsappUrl || "",
+          portalUsername: json.portalUsername || portalUsername || "",
+        });
+      }
+      showToast("success", json.message || "One-time temporary password generated.");
+      await loadData();
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not issue temporary password.");
+    } finally {
+      setIssuingResetId(null);
     }
-    setForm((prev) => ({
-      ...prev,
-      portalPassword: pass,
-      portalUsername: prev.portalUsername || (prev.fullName ? prev.fullName.toLowerCase().replace(/[^a-z0-9]/g, "") + Math.floor(100 + Math.random() * 900) : "student" + Math.floor(1000 + Math.random() * 9000)),
-    }));
+  };
+
+  const openStudentPreview = async (studentId: string) => {
+    try {
+      const res = await fetch("/api/admin/impersonate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "student", id: studentId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Preview failed");
+      window.open(json.redirectUrl, "_blank");
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not launch student preview.");
+    }
   };
 
   const [profileView, setProfileView] = useState<StudentRecord | null>(null);
@@ -117,10 +184,11 @@ export default function AdminStudentsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [sRes, tRes, cRes] = await Promise.all([
+      const [sRes, tRes, cRes, fRes] = await Promise.all([
         fetch("/api/admin/resource/students", { cache: "no-store" }),
         fetch("/api/admin/resource/teachers", { cache: "no-store" }),
         fetch("/api/admin/resource/courses", { cache: "no-store" }),
+        fetch("/api/portal/fees", { cache: "no-store" }),
       ]);
       if (sRes.ok) {
         const j = await sRes.json();
@@ -133,6 +201,14 @@ export default function AdminStudentsPage() {
       if (cRes.ok) {
         const j = await cRes.json();
         setCourses(j.items || []);
+      }
+      if (fRes.ok) {
+        const fj = await fRes.json();
+        const map: Record<string, FeeRecord> = {};
+        for (const f of (fj.fees || []) as FeeRecord[]) {
+          if (!map[f.studentId]) map[f.studentId] = f;
+        }
+        setFeesByStudent(map);
       }
     } catch {
       showToast("error", "Failed to load student records.");
@@ -152,12 +228,25 @@ export default function AdminStudentsPage() {
       return;
     }
 
+    const weekdays = (form.weekdays && form.weekdays.length > 0 ? form.weekdays : ["Mon", "Wed", "Fri"]);
+    const startTime = form.startTime || "17:00";
+    const durationMinutes = Number(form.durationMinutes || 30);
+    const syncedPayload = {
+      ...form,
+      weekdays,
+      startTime,
+      durationMinutes,
+      classDays: weekdays.join(", "),
+      classTime: format24hTo12h(startTime),
+      classDuration: `${durationMinutes} mins`,
+    };
+
     setSaving(true);
     try {
       const res = await fetch("/api/admin/resource/students", {
         method: isNew ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(syncedPayload),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
@@ -193,12 +282,19 @@ export default function AdminStudentsPage() {
   const filtered = students.filter((s) => {
     if (statusFilter !== "All" && s.status !== statusFilter) return false;
     if (courseFilter !== "All" && s.selectedCourse !== courseFilter) return false;
+    if (feeFilter !== "All") {
+      const latestFee = feesByStudent[s.id];
+      const effStatus = latestFee?.status || "due";
+      if (feeFilter !== effStatus) return false;
+    }
     if (q) {
       const hay = `${s.fullName} ${s.parentName || ""} ${s.email || ""} ${s.whatsappNumber} ${s.country} ${s.selectedCourse}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
+
+  const paginatedStudents = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const handleExport = () => {
     exportRecordsToCSV(
@@ -249,13 +345,16 @@ export default function AdminStudentsPage() {
       }
     >
       {/* Filters */}
-      <div className="bg-white dark:bg-[#0b231b] p-4 rounded-2xl border border-gray-200 dark:border-emerald-900/50 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="bg-white dark:bg-[#0b231b] p-4 rounded-2xl border border-gray-200 dark:border-emerald-900/50 grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div className="relative">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search student, parent, phone..."
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
           />
@@ -263,7 +362,10 @@ export default function AdminStudentsPage() {
 
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
           className="px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
         >
           <option value="All">All Statuses</option>
@@ -276,7 +378,10 @@ export default function AdminStudentsPage() {
 
         <select
           value={courseFilter}
-          onChange={(e) => setCourseFilter(e.target.value)}
+          onChange={(e) => {
+            setCourseFilter(e.target.value);
+            setPage(1);
+          }}
           className="px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
         >
           <option value="All">All Courses</option>
@@ -285,6 +390,22 @@ export default function AdminStudentsPage() {
               {c}
             </option>
           ))}
+        </select>
+
+        <select
+          value={feeFilter}
+          onChange={(e) => {
+            setFeeFilter(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
+        >
+          <option value="All">All Fee Statuses</option>
+          <option value="due">Fee: Due</option>
+          <option value="overdue">Fee: Overdue</option>
+          <option value="paid">Fee: Paid</option>
+          <option value="verifying">Fee: Verifying</option>
+          <option value="waived">Fee: Waived</option>
         </select>
       </div>
 
@@ -317,7 +438,9 @@ export default function AdminStudentsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((student) => (
+                paginatedStudents.map((student) => {
+                  const latestFee = feesByStudent[student.id];
+                  return (
                   <tr key={student.id} className="hover:bg-gray-50/70 dark:hover:bg-emerald-950/30">
                     <td className="px-4 py-3.5">
                       <span className="font-bold text-gray-900 dark:text-white text-sm block">
@@ -355,8 +478,19 @@ export default function AdminStudentsPage() {
                         </span>
                       )}
                       {student.monthlyFee && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] text-blue-700 dark:text-blue-300 font-semibold block">
-                          Fee: {student.feeCurrency || "USD"} {student.monthlyFee}/mo
+                        <span className="inline-flex items-center gap-1.5 text-[10px] text-blue-700 dark:text-blue-300 font-semibold block">
+                          <span>Fee: {student.feeCurrency || "USD"} {student.monthlyFee}/mo</span>
+                          {latestFee && (
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] uppercase font-bold ${
+                              latestFee.status === "paid"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : latestFee.status === "overdue"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}>
+                              {latestFee.status}
+                            </span>
+                          )}
                         </span>
                       )}
                       {student.portalUsername && (
@@ -386,9 +520,18 @@ export default function AdminStudentsPage() {
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         <button
+                          onClick={() => openStudentPreview(student.id)}
+                          className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-600 hover:text-white text-blue-700 dark:text-blue-300"
+                          title="Preview Student Portal (Read-Only)"
+                          aria-label={`Preview student view for ${student.fullName}`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                        <button
                           onClick={() => viewStudentReports(student)}
                           className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300"
                           title="View Sabaq Diary"
+                          aria-label={`View Sabaq Diary for ${student.fullName}`}
                         >
                           <BookOpen className="w-3.5 h-3.5" />
                         </button>
@@ -396,6 +539,7 @@ export default function AdminStudentsPage() {
                           onClick={() => setCertificateStudent(student)}
                           className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300"
                           title="Generate Certificate"
+                          aria-label={`Generate Certificate for ${student.fullName}`}
                         >
                           <Award className="w-3.5 h-3.5" />
                         </button>
@@ -403,17 +547,27 @@ export default function AdminStudentsPage() {
                           onClick={() => setProfileView(student)}
                           className="p-2 rounded-lg bg-gray-100 dark:bg-emerald-950 hover:bg-brand-emerald hover:text-white"
                           title="View Student Profile"
+                          aria-label={`View profile for ${student.fullName}`}
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => {
                             setIsNew(false);
-                            setForm(student);
+                            setGeneratedTempCreds(null);
+                            setLinkParentStudentId("");
+                            const sch = extractStudentSchedule(student);
+                            setForm({
+                              ...student,
+                              weekdays: sch.weekdays,
+                              startTime: sch.startTime,
+                              durationMinutes: sch.durationMinutes,
+                            });
                             setModalOpen(true);
                           }}
                           className="p-2 rounded-lg bg-gray-100 dark:bg-emerald-950 hover:bg-brand-deep hover:text-white"
                           title="Edit Student"
+                          aria-label={`Edit student ${student.fullName}`}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -421,17 +575,26 @@ export default function AdminStudentsPage() {
                           onClick={() => setDeleteTarget(student)}
                           className="p-2 rounded-lg bg-red-50 dark:bg-red-950/50 hover:bg-red-600 hover:text-white text-red-600"
                           title="Delete Student"
+                          aria-label={`Delete student ${student.fullName}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          itemLabel="students"
+        />
       </div>
 
       {/* Add / Edit Modal */}
@@ -489,12 +652,16 @@ export default function AdminStudentsPage() {
                 </div>
                 <div>
                   <label className="font-semibold block mb-1">Country</label>
-                  <input
-                    type="text"
+                  <select
                     value={form.country || ""}
                     onChange={(e) => setForm({ ...form, country: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
-                  />
+                  >
+                    <option value="">-- Select Country --</option>
+                    {COUNTRIES_LIST.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="font-semibold block mb-1">Time Zone</label>
@@ -594,7 +761,7 @@ export default function AdminStudentsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-semibold block mb-1">Monthly Tuition Fee (ماہانہ فیس)</label>
+                  <label className="font-semibold block mb-1">Monthly Tuition Fee</label>
                   <div className="flex gap-2">
                     <select
                       value={form.feeCurrency || "USD"}
@@ -609,55 +776,125 @@ export default function AdminStudentsPage() {
                       <option value="EUR">EUR (€)</option>
                     </select>
                     <input
-                      type="text"
-                      placeholder="e.g. 40 or 5000"
+                      type="number"
+                      min="0"
+                      placeholder="45"
                       value={form.monthlyFee || ""}
                       onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })}
                       className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                     />
                   </div>
                 </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="font-semibold block mb-1">Due Day (1–28)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="28"
+                      value={form.feeDueDay ?? 5}
+                      onChange={(e) => setForm({ ...form, feeDueDay: Number(e.target.value) })}
+                      className="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Sibling Disc %</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={form.siblingDiscountPct ?? 0}
+                      onChange={(e) => setForm({ ...form, siblingDiscountPct: Number(e.target.value) })}
+                      className="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Family ID</label>
+                    <input
+                      type="text"
+                      placeholder="FAM-01"
+                      value={form.familyId || ""}
+                      onChange={(e) => setForm({ ...form, familyId: e.target.value })}
+                      className="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                    />
+                  </div>
+                </div>
               </div>
 
-              {/* Class Schedule & Timing */}
+              {/* Structured Class Schedule */}
               <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/50 space-y-3">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-brand-emerald dark:text-brand-gold" />
                   <span className="font-bold text-xs uppercase tracking-wider text-brand-deep dark:text-brand-gold">
-                    Class Schedule & Timings (کلاس کی ٹائمنگ اور دن)
+                    Structured Class Schedule
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="font-semibold block mb-1">Class Time (ٹائمنگ)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 05:00 PM (PKT)"
-                      value={form.classTime || ""}
-                      onChange={(e) => setForm({ ...form, classTime: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
-                    />
+                <div>
+                  <label className="font-semibold block mb-1.5">Class Weekdays (Select multiple)</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAY_KEYS.map((day) => {
+                      const active = (form.weekdays || []).includes(day);
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => {
+                            const cur = form.weekdays || [];
+                            const next = active ? cur.filter((d) => d !== day) : [...cur, day];
+                            setForm({ ...form, weekdays: next, classDays: next.join(", ") });
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                            active
+                              ? "bg-emerald-900 text-white border-emerald-900"
+                              : "bg-white dark:bg-[#081d16] text-gray-700 dark:text-emerald-200 border-gray-200 dark:border-emerald-800"
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      );
+                    })}
                   </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold block mb-1">Class Days (دن)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Mon, Wed, Fri"
-                      value={form.classDays || ""}
-                      onChange={(e) => setForm({ ...form, classDays: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold block mb-1">Duration (دورانیہ)</label>
+                    <label className="font-semibold block mb-1">Start Time ({form.timeZone || "Student TZ"})</label>
                     <select
-                      value={form.classDuration || "30 mins"}
-                      onChange={(e) => setForm({ ...form, classDuration: e.target.value })}
+                      value={form.startTime || "17:00"}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          startTime: e.target.value,
+                          classTime: format24hTo12h(e.target.value),
+                        })
+                      }
                       className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
                     >
-                      <option value="30 mins">30 mins</option>
-                      <option value="45 mins">45 mins</option>
-                      <option value="60 mins">60 mins</option>
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot.value} value={slot.value}>
+                          {slot.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Duration</label>
+                    <select
+                      value={Number(form.durationMinutes || 30)}
+                      onChange={(e) => {
+                        const mins = Number(e.target.value);
+                        setForm({
+                          ...form,
+                          durationMinutes: mins,
+                          classDuration: `${mins} mins`,
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {DURATION_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -673,56 +910,202 @@ export default function AdminStudentsPage() {
                 </div>
               </div>
 
-              {/* Student Portal Login Credentials */}
+              {/* Learning Progress, Sibling Family & Referral */}
+              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800/60 space-y-3">
+                <span className="font-bold text-xs uppercase tracking-wider text-brand-emerald dark:text-brand-gold block">
+                  Quran Progress Metrics, Family Link & Referral
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-semibold block mb-1 text-[11px]">Qaida Lesson (1–28)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={28}
+                      value={form.qaidaLesson ?? 0}
+                      onChange={(e) => setForm({ ...form, qaidaLesson: Number(e.target.value) })}
+                      className="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1 text-[11px]">Nazra Current Juz (1–30)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={form.nazraJuz ?? 0}
+                      onChange={(e) => setForm({ ...form, nazraJuz: Number(e.target.value) })}
+                      className="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1 text-[11px]">Attendance Streak</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={form.attendanceStreak ?? 0}
+                      onChange={(e) => setForm({ ...form, attendanceStreak: Number(e.target.value) })}
+                      className="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold block mb-1 text-[11px]">Completed Hifz Juz (comma-sep 1–30)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 30, 29, 1"
+                      value={(form.hifzCompletedJuz || []).join(", ")}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          hifzCompletedJuz: e.target.value
+                            .split(",")
+                            .map((s) => Number(s.trim()))
+                            .filter((n) => n >= 1 && n <= 30),
+                        })
+                      }
+                      className="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1 text-[11px]">Referral Code (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. FAM-HAMNA10"
+                      value={form.referralCode || ""}
+                      onChange={(e) => setForm({ ...form, referralCode: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Student Portal Login (WhatsApp One-Time Temporary Password) */}
               <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Key className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <ShieldCheck className="w-4 h-4 text-brand-emerald dark:text-brand-gold" />
                     <span className="font-bold text-xs uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                      Student Portal Login (اسٹوڈنٹ پورٹل لاگ ان اور پاسورڈ)
+                      Parent / Student Portal Access (WhatsApp One-Time Temp Password)
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={generateStudentPassword}
-                    className="text-[11px] font-bold text-brand-emerald hover:underline flex items-center gap-1"
-                  >
-                    Generate Credentials
-                  </button>
+                  {!isNew && form.id && (
+                    <button
+                      type="button"
+                      disabled={issuingResetId === form.id}
+                      onClick={() =>
+                        issueStudentPasswordReset(
+                          form.id!,
+                          form.portalUsername,
+                          form.email || form.authEmail,
+                          linkParentStudentId || undefined
+                        )
+                      }
+                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-brand-deep hover:bg-brand-emerald text-white flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Key className="w-3 h-3 text-brand-gold" />
+                      <span>
+                        {issuingResetId === form.id
+                          ? "Generating..."
+                          : form.hasPortalAccount
+                          ? "Reset Password (1-Time Temp)"
+                          : linkParentStudentId
+                          ? "Link to Existing Parent Login"
+                          : "Generate 1-Time Admission Password"}
+                      </span>
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="font-semibold block mb-1">Portal Username / Login ID</label>
                     <input
                       type="text"
-                      placeholder="e.g. muawwaz or student123"
+                      placeholder="e.g. parent.ali"
                       value={form.portalUsername || ""}
                       onChange={(e) => setForm({ ...form, portalUsername: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
                     />
                   </div>
                   <div>
-                    <label className="font-semibold block mb-1">Portal Password</label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Enter or generate password"
-                        value={form.portalPassword || ""}
-                        onChange={(e) => setForm({ ...form, portalPassword: e.target.value })}
-                        className="w-full px-3 py-2 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
+                    <label className="font-semibold block mb-1">Firebase Auth Status</label>
+                    <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 text-[11px]">
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                        {form.hasPortalAccount
+                          ? form.mustChangePassword
+                            ? "Temp Password Issued (24h — Must Change on 1st Login)"
+                            : "Firebase Auth Active (Parent-Owned Password)"
+                          : isNew
+                          ? "Save student first to issue admission password"
+                          : "No portal account yet — Generate 1-Time Password"}
+                      </span>
                     </div>
                   </div>
                 </div>
+                {!isNew && !form.hasPortalAccount && (
+                  <div>
+                    <label className="font-semibold block mb-1 text-[11px]">
+                      Or Link Sibling Under an Existing Parent Portal Account (Optional)
+                    </label>
+                    <select
+                      value={linkParentStudentId}
+                      onChange={(e) => setLinkParentStudentId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16] text-xs"
+                    >
+                      <option value="">-- Create New Standalone Parent Login --</option>
+                      {students
+                        .filter((s) => s.id !== form.id && s.hasPortalAccount && !s.isDemo)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.parentName || s.fullName} ({s.portalUsername || s.email || s.id.slice(0, 8)})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+                {generatedTempCreds && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 space-y-2">
+                    <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 block">
+                      One-Time Temporary Password (Shown ONCE — Expires in 24h or 1st Use):
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={`User: ${generatedTempCreds.portalUsername} | Temp Pass: ${generatedTempCreds.tempPassword}`}
+                        className="flex-1 min-w-[200px] text-[11px] font-mono px-2.5 py-1.5 rounded bg-white dark:bg-[#05130e] border border-emerald-200 dark:border-emerald-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            `Portal Login: ${generatedTempCreds.portalUsername}\nTemporary Password: ${generatedTempCreds.tempPassword}`
+                          );
+                          setCopiedResetLink(true);
+                          setTimeout(() => setCopiedResetLink(false), 2000);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1"
+                      >
+                        {copiedResetLink ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedResetLink ? "Copied" : "Copy"}</span>
+                      </button>
+                      {generatedTempCreds.whatsappUrl && (
+                        <a
+                          href={generatedTempCreds.whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-[#25D366] text-white text-[10px] font-bold inline-flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>Send on WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <p className="text-[11px] text-gray-500">
-                  طالب علم یا والدین اس یوزرنیم اور پاسورڈ کے ذریعے <span className="font-mono text-brand-emerald">/portal/student</span> پر لاگ ان ہو کر اپنی کلاس کی ٹائمنگ اور پروفائل دیکھ سکیں گے۔
+                  Security Policy: Temporary passwords expire on first login or within 24 hours. Parent sets their own permanent password immediately and Admin never sees it.
                 </p>
               </div>
 
@@ -825,37 +1208,90 @@ export default function AdminStudentsPage() {
                   </a>
                 )}
               </div>
-              <div className="col-span-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40">
-                <div className="flex items-center justify-between mb-1">
+              <div className="col-span-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-amber-800 dark:text-amber-300 font-bold flex items-center gap-1">
-                    <Key className="w-3.5 h-3.5" /> Student Portal Login Credentials
+                    <ShieldCheck className="w-3.5 h-3.5" /> Student Portal Access (Firebase Auth)
                   </span>
-                  {profileView.portalUsername && (
+                  <div className="flex items-center gap-2">
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(
-                          `Humna Academy Portal Login:\nWebsite: https://humnaacademy.com/portal/student\nUsername: ${profileView.portalUsername}\nPassword: ${profileView.portalPassword || "N/A"}`
-                        );
-                        setCopiedCreds(true);
-                        setTimeout(() => setCopiedCreds(false), 2000);
-                      }}
-                      className="text-[11px] font-bold text-amber-700 hover:underline flex items-center gap-1"
+                      type="button"
+                      onClick={() => openStudentPreview(profileView.id)}
+                      className="text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:underline flex items-center gap-1"
                     >
-                      {copiedCreds ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                      {copiedCreds ? "Copied!" : "Copy for Student"}
+                      <ExternalLink className="w-3 h-3" /> Preview Student View
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      disabled={issuingResetId === profileView.id}
+                      onClick={() =>
+                        issueStudentPasswordReset(
+                          profileView.id,
+                          profileView.portalUsername,
+                          profileView.email || profileView.authEmail
+                        )
+                      }
+                      className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                    >
+                      <Key className="w-3 h-3" />
+                      {issuingResetId === profileView.id ? "Generating..." : "Issue 1-Time Temp Password"}
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <span className="text-gray-400 block text-[10px]">Username:</span>
+                    <span className="text-gray-400 block text-[10px]">Portal Username:</span>
                     <span className="font-mono font-bold">{profileView.portalUsername || "Not set"}</span>
                   </div>
                   <div>
-                    <span className="text-gray-400 block text-[10px]">Password:</span>
-                    <span className="font-mono font-bold">{profileView.portalPassword || "Not set"}</span>
+                    <span className="text-gray-400 block text-[10px]">Account Status:</span>
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {profileView.hasPortalAccount
+                        ? profileView.mustChangePassword
+                          ? "Temp Password Pending 1st Login"
+                          : "Firebase Auth Active"
+                        : "Not Provisioned"}
+                    </span>
                   </div>
                 </div>
+                {generatedTempCreds && (
+                  <div className="pt-2 border-t border-amber-200/70 dark:border-amber-800/40 space-y-1.5">
+                    <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 block">
+                      One-Time Temp Password (Shown once — expires in 24h or 1st use):
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={`User: ${generatedTempCreds.portalUsername} | Pass: ${generatedTempCreds.tempPassword}`}
+                        className="flex-1 min-w-[180px] text-[10px] font-mono px-2 py-1 rounded bg-white dark:bg-[#05130e]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            `Portal Login: ${generatedTempCreds.portalUsername}\nTemporary Password: ${generatedTempCreds.tempPassword}`
+                          );
+                          setCopiedResetLink(true);
+                          setTimeout(() => setCopiedResetLink(false), 2000);
+                        }}
+                        className="px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-bold"
+                      >
+                        {copiedResetLink ? "Copied!" : "Copy"}
+                      </button>
+                      {generatedTempCreds.whatsappUrl && (
+                        <a
+                          href={generatedTempCreds.whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-1 rounded bg-[#25D366] text-white text-[10px] font-bold inline-flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3 h-3" /> Send WhatsApp
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
               {profileView.monthlyFee && (
                 <div className="col-span-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 flex items-center justify-between">

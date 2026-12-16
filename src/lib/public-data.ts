@@ -7,12 +7,14 @@ import { PRICING_PLANS } from "@/data/pricing";
 import { BLOG_POSTS } from "@/data/blog";
 import { FAQS } from "@/data/faqs";
 import { DEFAULT_WEBSITE_CONTENT, DEFAULT_WEBSITE_SETTINGS } from "./default-content";
+import { sanitizePublicTeacher } from "./portal-auth";
 import {
   BlogPost,
   Course,
   FAQItem,
   GalleryItem,
   PricingPlan,
+  StudentRecord,
   TeacherProfile,
   TestimonialRecord,
   WebsiteContentData,
@@ -29,6 +31,11 @@ export interface PublicSiteBundle {
   gallery: GalleryItem[];
   websiteContent: WebsiteContentData;
   settings: WebsiteSettingsData;
+  liveCounts: {
+    coursesCount: number;
+    studentsCount: number;
+    teachersCount: number;
+  };
   isLiveFirebase: boolean;
 }
 
@@ -48,6 +55,11 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       gallery: [],
       websiteContent: DEFAULT_WEBSITE_CONTENT,
       settings: DEFAULT_WEBSITE_SETTINGS,
+      liveCounts: {
+        coursesCount: COURSES.length,
+        studentsCount: 0,
+        teachersCount: TEACHER_PROFILES.length,
+      },
       isLiveFirebase: false,
     };
   }
@@ -63,6 +75,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       faqsRes,
       testimonialsRes,
       galleryRes,
+      studentsRes,
       contentRes,
       settingsRes,
     ] = await Promise.all([
@@ -73,6 +86,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       listCollection<FAQItem>("faqs", token, 150),
       listCollection<TestimonialRecord>("testimonials", token, 100),
       listCollection<GalleryItem>("gallery", token, 100),
+      listCollection<StudentRecord>("students", token, 300),
       getDocument<WebsiteContentData>("websiteContent", "main", token),
       getDocument<WebsiteSettingsData>("settings", "general", token),
     ]);
@@ -83,11 +97,10 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         ? sortByOrder(rawCourses.filter((c) => c.status !== "draft"))
         : COURSES;
 
-    const rawTeachers = teachersRes.docs.map((d) => d.data);
-    const teachers =
-      rawTeachers.length > 0
-        ? sortByOrder(rawTeachers.filter((t) => t.status === "published" && t.active !== false))
-        : TEACHER_PROFILES;
+    // Draft teachers must NEVER appear on public pages; strip private teacher fields & gated photos
+    const rawTeachers = teachersRes.docs.map((d) => sanitizePublicTeacher({ ...d.data, id: d.id }));
+    const publishedTeachers = sortByOrder(rawTeachers.filter((t) => t.status === "published"));
+    const teachers = rawTeachers.length > 0 ? publishedTeachers : TEACHER_PROFILES;
 
     const rawPricing = pricingRes.docs.map((d) => d.data);
     const pricingPlans =
@@ -115,7 +128,11 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       galleryRes.docs.map((d) => d.data).filter((g) => g.status === "published")
     );
 
-    const websiteContent = contentRes.doc
+    const activeStudents = studentsRes.docs
+      .map((d) => d.data)
+      .filter((s) => s.status !== "Inactive");
+
+    const websiteContent: WebsiteContentData = contentRes.doc
       ? {
           ...DEFAULT_WEBSITE_CONTENT,
           ...contentRes.doc.data,
@@ -125,6 +142,11 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
             ...(contentRes.doc.data.announcement || {}),
           },
           about: { ...DEFAULT_WEBSITE_CONTENT.about, ...(contentRes.doc.data.about || {}) },
+          statistics:
+            Array.isArray(contentRes.doc.data.statistics) && contentRes.doc.data.statistics.length > 0
+              ? contentRes.doc.data.statistics
+              : DEFAULT_WEBSITE_CONTENT.statistics,
+          trustBadges: contentRes.doc.data.trustBadges || DEFAULT_WEBSITE_CONTENT.trustBadges,
         }
       : DEFAULT_WEBSITE_CONTENT;
 
@@ -132,6 +154,10 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       ? {
           ...DEFAULT_WEBSITE_SETTINGS,
           ...settingsRes.doc.data,
+          siteUrl:
+            !settingsRes.doc.data.siteUrl || settingsRes.doc.data.siteUrl.includes("humnaacademy.com")
+              ? DEFAULT_WEBSITE_SETTINGS.siteUrl
+              : settingsRes.doc.data.siteUrl,
           social: {
             ...DEFAULT_WEBSITE_SETTINGS.social,
             ...(settingsRes.doc.data.social || {}),
@@ -149,6 +175,11 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       gallery,
       websiteContent,
       settings,
+      liveCounts: {
+        coursesCount: courses.length,
+        studentsCount: activeStudents.length,
+        teachersCount: publishedTeachers.length,
+      },
       isLiveFirebase: true,
     };
   } catch (err) {
@@ -163,6 +194,11 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       gallery: [],
       websiteContent: DEFAULT_WEBSITE_CONTENT,
       settings: DEFAULT_WEBSITE_SETTINGS,
+      liveCounts: {
+        coursesCount: COURSES.length,
+        studentsCount: 0,
+        teachersCount: TEACHER_PROFILES.length,
+      },
       isLiveFirebase: false,
     };
   }

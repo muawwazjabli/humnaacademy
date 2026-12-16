@@ -15,9 +15,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!data.whatsappNumber || data.whatsappNumber.trim().length < 7) {
+    const digitsOnly = (data.whatsappNumber || "").replace(/\D/g, "");
+    if (digitsOnly.length < 7 || digitsOnly.length > 15) {
       return NextResponse.json(
-        { error: "Please provide a valid WhatsApp or contact phone number." },
+        { error: "Please provide a valid WhatsApp phone number including country code (7-15 digits)." },
+        { status: 400 }
+      );
+    }
+
+    if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
+      return NextResponse.json(
+        { error: "Please provide a valid email address." },
         { status: 400 }
       );
     }
@@ -25,6 +33,13 @@ export async function POST(req: NextRequest) {
     if (!data.preferredCourse) {
       return NextResponse.json(
         { error: "Please select your preferred course." },
+        { status: 400 }
+      );
+    }
+
+    if (!data.country) {
+      return NextResponse.json(
+        { error: "Please select your country." },
         { status: 400 }
       );
     }

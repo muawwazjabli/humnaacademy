@@ -17,11 +17,10 @@ interface SessionPayload {
 }
 
 function getEncryptionKey(): Buffer {
-  const secret =
-    process.env.ADMIN_SESSION_SECRET ||
-    `${process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "humna"}-${
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "academy"
-    }-session-key-v1`;
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret || secret.trim().length < 16) {
+    throw new Error("ADMIN_SESSION_SECRET is missing or too short (fails closed).");
+  }
   return crypto.createHash("sha256").update(secret).digest();
 }
 

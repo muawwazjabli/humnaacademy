@@ -14,7 +14,7 @@ export const Navbar: React.FC = () => {
   const [moreDropdownOpen, setMoreDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
-  const { language, toggleLanguage, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -38,6 +38,9 @@ export const Navbar: React.FC = () => {
   // Secondary items in the "More" dropdown
   const moreLinks = [
     { href: "/about", labelEn: "About Us", labelUr: "ہمارے بارے میں", descEn: "Academy vision, philosophy & faculty" },
+    { href: "/gallery", labelEn: "Gallery", labelUr: "گیلری", descEn: "Classroom snapshots & certificates" },
+    { href: "/safeguarding", labelEn: "Safeguarding", labelUr: "بچوں کا تحفظ", descEn: "Child safety & protection standards" },
+    { href: "/teach-with-us", labelEn: "Teach With Us", labelUr: "اساتذہ بھرتی", descEn: "Apply as an online Quran teacher" },
     { href: "/blog", labelEn: "Blog & Articles", labelUr: "بلاگ و مضامین", descEn: "Quran learning tips, Tajweed guides" },
     { href: "/faq", labelEn: "FAQ", labelUr: "عمومی سوالات", descEn: "Common queries answered" },
     { href: "/contact", labelEn: "Contact Us", labelUr: "رابطہ کریں", descEn: "Direct reach & academic coordinators" },
@@ -129,52 +132,65 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Action CTAs, Night Vision, & Language Switcher */}
-          <div className="hidden sm:flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
             {/* Night Vision Toggle */}
             <NightVisionToggle />
 
-            {/* Language Switcher */}
-            <button
-              onClick={toggleLanguage}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-emerald-800/60 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-emerald-900/40 transition-colors"
-              title="Toggle English / Urdu"
-              aria-label="Toggle English / Urdu"
-            >
-              <Globe className="w-3.5 h-3.5 text-brand-emerald dark:text-brand-gold" />
-              <span>{language === "en" ? "اردو" : "English"}</span>
-            </button>
+            {/* 3-Language Switcher (EN / UR / AR) */}
+            <div className="inline-flex items-center rounded-xl border border-gray-200 dark:border-emerald-800/60 p-0.5 text-[11px] font-bold bg-gray-50 dark:bg-emerald-950/40 shrink-0" role="group" aria-label="Language switcher">
+              {([
+                { code: "en", label: "EN" },
+                { code: "ur", label: "اردو" },
+                { code: "ar", label: "عربي" },
+              ] as const).map((langOpt) => (
+                <button
+                  key={langOpt.code}
+                  type="button"
+                  onClick={() => setLanguage(langOpt.code)}
+                  className={`px-2 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                    language === langOpt.code
+                      ? "bg-brand-deep text-white shadow-xs"
+                      : "text-gray-600 dark:text-gray-300 hover:text-brand-deep"
+                  }`}
+                >
+                  {langOpt.label}
+                </button>
+              ))}
+            </div>
 
-            {/* Quick WhatsApp Contact Link (Hidden on smaller screens, visible on XL) */}
+            {/* Quick WhatsApp Contact Link (Hidden on smaller screens, visible on 2XL) */}
             <a
               href={`https://wa.me/${ACADEMY_CONFIG.whatsappRaw}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded-xl border border-emerald-200 dark:border-emerald-800/60 transition-colors"
+              className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 rounded-xl border border-emerald-200 dark:border-emerald-800/60 transition-colors whitespace-nowrap shrink-0"
             >
               <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>+92 301 7291844</span>
+              <span dir="ltr">{ACADEMY_CONFIG.phone}</span>
             </a>
 
             {/* Primary CTA */}
             <Link
               href="/book-trial"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald dark:from-brand-emerald dark:to-brand-deep text-white text-xs sm:text-sm font-bold shadow-md shadow-brand-emerald/20 hover:shadow-lg hover:shadow-brand-emerald/30 hover:scale-[1.02] active:scale-[0.98] transition-all"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald dark:from-brand-emerald dark:to-brand-deep text-white text-xs sm:text-sm font-bold shadow-md whitespace-nowrap shrink-0 hover:scale-[1.02] active:scale-[0.98] transition-all"
             >
-              <Calendar className="w-4 h-4 text-brand-gold animate-pulse" />
-              <span>{t("Book Free Trial", "مفت ٹرائل لیں")}</span>
+              <Calendar className="w-4 h-4 text-brand-gold shrink-0" />
+              <span className="whitespace-nowrap">{t("Book Free Trial", "مفت ٹرائل لیں")}</span>
             </Link>
           </div>
 
           {/* Mobile Menu Actions */}
-          <div className="flex lg:hidden items-center gap-1.5">
+          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
             {/* Night Vision Compact Toggle */}
             <NightVisionToggle compact={true} />
 
             <button
-              onClick={toggleLanguage}
-              className="px-2 py-1 rounded-lg border border-gray-200 dark:border-emerald-800/60 text-xs font-semibold text-gray-700 dark:text-gray-200"
+              type="button"
+              onClick={() => setLanguage(language === "en" ? "ur" : language === "ur" ? "ar" : "en")}
+              aria-label="Switch language"
+              className="px-2 py-1 rounded-lg border border-gray-200 dark:border-emerald-800/60 text-xs font-semibold text-gray-700 dark:text-gray-200 whitespace-nowrap"
             >
-              {language === "en" ? "اردو" : "EN"}
+              {language === "en" ? "اردو" : language === "ur" ? "عربي" : "EN"}
             </button>
 
             <button
@@ -259,7 +275,7 @@ export const Navbar: React.FC = () => {
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold"
             >
               <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>WhatsApp: +92 301 7291844</span>
+              <span>WhatsApp: <span dir="ltr">{ACADEMY_CONFIG.phone}</span></span>
             </a>
           </div>
         </div>

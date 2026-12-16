@@ -5,17 +5,22 @@ import { Search, Download, MessageCircle, Mail, Trash2, Eye, X, Loader2 } from "
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
+import { PaginationBar } from "@/components/PaginationBar";
 import { exportRecordsToCSV } from "@/lib/csv-export";
-import { ContactMessageRecord, ContactMessageStatus } from "@/types";
+import { ContactMessageRecord, ContactMessageStatus, PortalMessageRecord } from "@/types";
 
 const MSG_STATUSES: ContactMessageStatus[] = ["New", "Read", "Replied", "Archived"];
 
 export default function AdminMessagesPage() {
   const { showToast, globalSearch } = useAdmin();
+  const [activeView, setActiveView] = useState<"contact" | "portal">("contact");
   const [messages, setMessages] = useState<ContactMessageRecord[]>([]);
+  const [portalChats, setPortalChats] = useState<PortalMessageRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   const [selected, setSelected] = useState<ContactMessageRecord | null>(null);
   const [notes, setNotes] = useState("");
@@ -27,10 +32,17 @@ export default function AdminMessagesPage() {
   const loadMessages = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/resource/messages", { cache: "no-store" });
+      const [res, pRes] = await Promise.all([
+        fetch("/api/admin/resource/messages", { cache: "no-store" }),
+        fetch("/api/portal/messages", { cache: "no-store" }),
+      ]);
       if (res.ok) {
         const j = await res.json();
         setMessages(j.items || []);
+      }
+      if (pRes.ok) {
+        const pj = await pRes.json();
+        setPortalChats(pj.messages || []);
       }
     } catch {
       showToast("error", "Failed to load contact messages.");
@@ -115,6 +127,7 @@ export default function AdminMessagesPage() {
     }
     return true;
   });
+  const paginatedMessages = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
@@ -144,6 +157,52 @@ export default function AdminMessagesPage() {
         </button>
       }
     >
+      <div className="flex flex-wrap gap-2 bg-white dark:bg-[#0b231b] p-2 rounded-2xl border border-gray-200 dark:border-emerald-900/50 text-xs">
+        <button
+          type="button"
+          onClick={() => setActiveView("contact")}
+          className={`px-4 py-2 rounded-xl font-bold ${
+            activeView === "contact" ? "bg-brand-deep text-white" : "text-gray-600 dark:text-gray-300"
+          }`}
+        >
+          Contact Form Inquiries ({messages.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView("portal")}
+          className={`px-4 py-2 rounded-xl font-bold ${
+            activeView === "portal" ? "bg-brand-deep text-white" : "text-gray-600 dark:text-gray-300"
+          }`}
+        >
+          Parent ↔ Teacher Portal Monitor ({portalChats.length})
+        </button>
+      </div>
+
+      {activeView === "portal" ? (
+        <div className="bg-white dark:bg-[#0b231b] p-5 rounded-2xl border border-gray-200 dark:border-emerald-900/50 space-y-3">
+          <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-900 dark:text-blue-200">
+            <strong>Safeguarding Oversight:</strong> All direct messages between parents and teachers are permanently logged here for admin inspection.
+          </div>
+          {portalChats.length === 0 ? (
+            <p className="py-10 text-center text-xs text-gray-500">No portal messages logged yet.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {portalChats.slice().reverse().map((pm) => (
+                <div key={pm.id} className="p-3.5 rounded-xl bg-gray-50 dark:bg-[#081d16] border border-gray-100 dark:border-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-gray-900 dark:text-white">
+                      {pm.senderName} <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">{pm.senderRole}</span> → Student: {pm.studentName}
+                    </p>
+                    <p className="text-gray-700 dark:text-gray-300 mt-0.5">{pm.message}</p>
+                  </div>
+                  <span className="text-[10px] text-gray-400 shrink-0">{pm.createdAt?.slice(0, 16).replace("T", " ")}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       <div className="bg-white dark:bg-[#0b231b] p-4 rounded-2xl border border-gray-200 dark:border-emerald-900/50 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -196,7 +255,7 @@ export default function AdminMessagesPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((msg) => (
+                paginatedMessages.map((msg) => (
                   <tr
                     key={msg.id}
                     className={`hover:bg-gray-50/70 dark:hover:bg-emerald-950/30 ${
@@ -254,7 +313,16 @@ export default function AdminMessagesPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          itemLabel="messages"
+        />
       </div>
+      </>
+      )}
 
       {selected && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">

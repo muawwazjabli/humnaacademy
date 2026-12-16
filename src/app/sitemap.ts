@@ -1,11 +1,15 @@
 import { MetadataRoute } from "next";
-import { COURSES } from "@/data/courses";
-import { BLOG_POSTS } from "@/data/blog";
+import { fetchPublicSiteBundle } from "@/lib/public-data";
+import { DEFAULT_SITE_URL } from "@/lib/constants";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://humnaacademy.com";
+export const dynamic = "force-dynamic";
 
-  // Static Pages
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const bundle = await fetchPublicSiteBundle();
+  const rawUrl = (bundle.settings?.siteUrl || "").trim();
+  const baseUrl = (!rawUrl || rawUrl.includes("humnaacademy.com") ? DEFAULT_SITE_URL : rawUrl).replace(/\/+$/, "");
+  const fallbackDate = new Date().toISOString();
+
   const staticPages = [
     "",
     "/about",
@@ -15,28 +19,29 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/book-trial",
     "/blog",
     "/faq",
+    "/gallery",
+    "/safeguarding",
+    "/teach-with-us",
     "/contact",
     "/privacy-policy",
     "/terms",
   ].map((route) => ({
     url: `${baseUrl}${route}`,
-    lastModified: new Date().toISOString(),
+    lastModified: bundle.settings?.updatedAt || fallbackDate,
     changeFrequency: "weekly" as const,
     priority: route === "" ? 1.0 : 0.8,
   }));
 
-  // Dynamic Course Pages (13 courses)
-  const coursePages = COURSES.map((course) => ({
+  const coursePages = bundle.courses.map((course) => ({
     url: `${baseUrl}/courses/${course.slug}`,
-    lastModified: new Date().toISOString(),
+    lastModified: course.updatedAt || course.createdAt || fallbackDate,
     changeFrequency: "weekly" as const,
     priority: 0.9,
   }));
 
-  // Dynamic Blog Pages (6 articles)
-  const blogPages = BLOG_POSTS.map((post) => ({
+  const blogPages = bundle.blogs.map((post) => ({
     url: `${baseUrl}/blog/${post.slug}`,
-    lastModified: new Date().toISOString(),
+    lastModified: post.updatedAt || post.createdAt || fallbackDate,
     changeFrequency: "monthly" as const,
     priority: 0.7,
   }));

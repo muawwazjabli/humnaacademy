@@ -1,86 +1,184 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
-import { getDocument, listCollection, setDocument, updateDocument } from "@/lib/firebase-rest";
-import { getAuthenticatedStudent, getAuthenticatedTeacher } from "@/lib/portal-auth";
-import { getAuthenticatedAdmin } from "@/lib/auth-server";
+import { deleteDocument, getDocument, listCollection, setDocument, updateDocument } from "@/lib/firebase-rest";
+import { getAuthenticatedStudent, isRecordDemo, resolveScopedStudentId } from "@/lib/portal-auth";
+import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
 import { FeeRecord, StudentRecord } from "@/types";
+import { computeNetFee, formatReceiptNumber, resolveEffectiveFeeStatus } from "@/lib/schedule-utils";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const studentAuth = await getAuthenticatedStudent();
     const adminAuth = await getAuthenticatedAdmin();
+    const studentAuth = await getAuthenticatedStudent();
 
     if (!studentAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { searchParams } = new URL(req.url);
-    const targetStudentId = searchParams.get("studentId") || (studentAuth ? studentAuth.student.id : null);
+    const requestedStudentId = searchParams.get("studentId") || searchParams.get("childId");
 
+    let targetStudentId = requestedStudentId;
+    if (studentAuth && !adminAuth) {
+      const scoped = resolveScopedStudentId(studentAuth, requestedStudentId);
+      if (!scoped.allowed) {
+        return NextResponse.json({ error: "Forbidden: cannot access another student's fee ledger." }, { status: 403 });
+      }
+      targetStudentId = scoped.studentId;
+    }
+
+    const statusFilter = searchParams.get("status");
     const token = await getAdminAccessToken();
-    const res = await listCollection<FeeRecord>("feeRecords", token || undefined, 100);
+    const res = await listCollection<FeeRecord>("feeRecords", token || undefined, 400);
 
-    let items = res.docs.map((d) => ({ ...d.data, id: d.id }));
+    let items = res.docs.map((d) => {
+      const rec = { ...d.data, id: d.id } as FeeRecord;
+      return {
+        ...rec,
+        status: resolveEffectiveFeeStatus(rec),
+      };
+    });
+
+    if (studentAuth?.isDemoSession) {
+      items = items.filter((r) => isRecordDemo(r));
+    } else if (!adminAuth) {
+      items = items.filter((r) => !isRecordDemo(r));
+    }
 
     if (targetStudentId) {
       items = items.filter((r) => r.studentId === targetStudentId);
     }
+    if (statusFilter && statusFilter !== "all") {
+      items = items.filter((r) => r.status === statusFilter);
+    }
 
-    items.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    items.sort((a, b) => (b.dueDate || b.createdAt || "").localeCompare(a.dueDate || a.createdAt || ""));
 
-    return NextResponse.json({ success: true, fees: items });
-  } catch (err: any) {
+    const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+    let collectedThisMonth = 0;
+    let outstandingAmount = 0;
+    let overdueCount = 0;
+    let dueCount = 0;
+    for (const f of items) {
+      const amt = Number(f.netAmount ?? String(f.amount || "0").replace(/[^0-9.]/g, "")) || 0;
+      if (f.status === "paid") {
+        if ((f.paymentDate || f.paidAt || "").startsWith(currentMonthPrefix) || (f.month || "").startsWith(currentMonthPrefix)) {
+          collectedThisMonth += amt;
+        }
+      } else if (f.status === "overdue") {
+        overdueCount += 1;
+        outstandingAmount += amt;
+      } else if (f.status === "due" || f.status === "verifying") {
+        dueCount += 1;
+        outstandingAmount += amt;
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      fees: items,
+      summary: {
+        collectedThisMonth: Math.round(collectedThisMonth * 100) / 100,
+        outstandingAmount: Math.round(outstandingAmount * 100) / 100,
+        overdueCount,
+        dueCount,
+      },
+    });
+  } catch {
     return NextResponse.json({ error: "Failed to load fee records." }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const studentAuth = await getAuthenticatedStudent();
     const adminAuth = await getAuthenticatedAdmin();
+    const studentAuth = await getAuthenticatedStudent();
 
     if (!studentAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if ((studentAuth?.isAdminPreview || studentAuth?.isDemoSession) && !adminAuth) {
+      return NextResponse.json({ error: "Demo or read-only preview mode cannot submit fee updates." }, { status: 403 });
+    }
 
     const body = await req.json();
-    const {
-      studentId = studentAuth ? studentAuth.student.id : "",
-      month = new Date().toLocaleString("en-US", { month: "long", year: "numeric" }),
-      amount = "$40",
-      currency = "USD",
-      status = studentAuth ? "verifying" : "due",
-      receiptUrl = "",
-      notes = "",
-    } = body;
+    // If request comes strictly from student portal (or without admin override), prevent student from setting status='paid'
+    const isAdminWrite = Boolean(adminAuth && !studentAuth?.isAdminPreview && body.adminWrite !== false);
+
+    const studentId = isAdminWrite ? body.studentId : (studentAuth?.student.id || body.studentId);
+    if (!studentId) {
+      return NextResponse.json({ error: "Student ID is required." }, { status: 400 });
+    }
 
     const token = await getAdminAccessToken();
     const sDoc = await getDocument<StudentRecord>("students", studentId, token || undefined);
-    const studentName = sDoc.doc?.data.fullName || (studentAuth?.student.fullName || "Student");
+    const student = sDoc.doc?.data;
+    const studentName = student?.fullName || studentAuth?.student.fullName || "Student";
 
-    const feeId = `fee-${studentId}-${month.replace(/\s+/g, "-").toLowerCase()}`;
+    const month: string = body.month || new Date().toISOString().slice(0, 7);
+    const dueDay = Number(body.dueDay ?? student?.feeDueDay ?? 5);
+    const monthPrefix = /^\d{4}-\d{2}/.test(month) ? month.slice(0, 7) : new Date().toISOString().slice(0, 7);
+    const dueDate =
+      body.dueDate ||
+      `${monthPrefix}-${String(Math.min(28, Math.max(1, dueDay))).padStart(2, "0")}`;
+
+    const rawGross = Number(
+      body.grossAmount ??
+        String(body.amount ?? student?.monthlyFee ?? "45").replace(/[^0-9.]/g, "")
+    ) || 0;
+    const siblingDiscountPct = Number(body.siblingDiscountPct ?? student?.siblingDiscountPct ?? 0);
+    const discountAmount = Number(body.discountAmount ?? student?.discountAmount ?? 0);
+    const netAmount = computeNetFee(rawGross, siblingDiscountPct, discountAmount);
+    const currency = body.currency || student?.feeCurrency || "USD";
+
+    const requestedStatus = isAdminWrite ? (body.status || "due") : "verifying";
+    const feeId =
+      body.id ||
+      `fee-${studentId}-${month.replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}-${Date.now().toString(36).slice(-4)}`;
     const now = new Date().toISOString();
 
     const record: FeeRecord = {
       id: feeId,
       studentId,
       studentName,
+      familyId: student?.familyId || "",
       month,
-      amount,
+      amount: String(netAmount),
+      grossAmount: rawGross,
+      siblingDiscountPct,
+      discountAmount,
+      netAmount,
       currency,
-      status: status as any,
-      receiptUrl,
-      paidAt: status === "paid" ? now : undefined,
-      notes,
+      dueDate,
+      dueDay,
+      status: requestedStatus,
+      paymentDate: requestedStatus === "paid" ? (body.paymentDate || now.slice(0, 10)) : undefined,
+      paymentMethod: body.paymentMethod || "",
+      receiptNumber: requestedStatus === "paid" ? (body.receiptNumber || formatReceiptNumber(monthPrefix, feeId)) : "",
+      receiptUrl: body.receiptUrl || "",
+      paidAt: requestedStatus === "paid" ? now : undefined,
+      notes: body.notes || "",
       createdAt: now,
+      updatedAt: now,
     };
 
     await setDocument("feeRecords", record as any, feeId, token || undefined);
 
+    if (adminAuth) {
+      await logAdminActivity(
+        token || "",
+        adminAuth.admin,
+        "create",
+        "fees",
+        `Recorded fee (${record.currency} ${record.netAmount}, ${record.status}) for ${studentName}`,
+        feeId
+      );
+    }
+
     return NextResponse.json({ success: true, fee: record });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: "Failed to record fee." }, { status: 500 });
   }
 }
@@ -89,28 +187,85 @@ export async function PATCH(req: NextRequest) {
   try {
     const adminAuth = await getAuthenticatedAdmin();
     if (!adminAuth) {
-      return NextResponse.json({ error: "Only administrators can verify fee payments." }, { status: 403 });
+      return NextResponse.json({ error: "Only administrators can update or verify fee payments." }, { status: 403 });
     }
 
     const body = await req.json();
-    const { id, status, notes = "" } = body;
+    const { id, status, paymentDate, paymentMethod, notes, grossAmount, siblingDiscountPct, discountAmount, dueDate } = body;
+    if (!id) {
+      return NextResponse.json({ error: "Fee record ID is required." }, { status: 400 });
+    }
 
     const token = await getAdminAccessToken();
-    const now = new Date().toISOString();
+    const existing = await getDocument<FeeRecord>("feeRecords", id, token || undefined);
+    if (!existing.doc) {
+      return NextResponse.json({ error: "Fee record not found." }, { status: 404 });
+    }
 
-    await updateDocument(
-      "feeRecords",
-      id,
-      {
-        status,
-        notes,
-        paidAt: status === "paid" ? now : undefined,
-      },
-      token || undefined
+    const cur = existing.doc.data;
+    const now = new Date().toISOString();
+    const nextGross = grossAmount !== undefined ? Number(grossAmount) : Number(cur.grossAmount ?? cur.amount ?? 0);
+    const nextSib = siblingDiscountPct !== undefined ? Number(siblingDiscountPct) : Number(cur.siblingDiscountPct ?? 0);
+    const nextDisc = discountAmount !== undefined ? Number(discountAmount) : Number(cur.discountAmount ?? 0);
+    const nextNet = computeNetFee(nextGross, nextSib, nextDisc);
+    const nextStatus = status || cur.status;
+
+    const updates: Partial<FeeRecord> = {
+      status: nextStatus,
+      grossAmount: nextGross,
+      siblingDiscountPct: nextSib,
+      discountAmount: nextDisc,
+      netAmount: nextNet,
+      amount: String(nextNet),
+      dueDate: dueDate ?? cur.dueDate,
+      paymentMethod: paymentMethod ?? cur.paymentMethod,
+      notes: notes !== undefined ? notes : cur.notes,
+      updatedAt: now,
+    };
+
+    if (nextStatus === "paid") {
+      updates.paymentDate = paymentDate || cur.paymentDate || now.slice(0, 10);
+      updates.paidAt = cur.paidAt || now;
+      updates.receiptNumber = cur.receiptNumber || formatReceiptNumber(cur.month || now.slice(0, 7), id);
+    }
+
+    await updateDocument("feeRecords", id, updates as any, token || undefined);
+
+    await logAdminActivity(
+      token || "",
+      adminAuth.admin,
+      "update",
+      "fees",
+      `Updated fee for ${cur.studentName} to ${nextStatus} (${cur.currency} ${nextNet})`,
+      id
     );
 
-    return NextResponse.json({ success: true, message: `Fee updated to ${status}.` });
-  } catch (err: any) {
+    return NextResponse.json({
+      success: true,
+      fee: { ...cur, ...updates, id },
+      message: `Fee updated to ${nextStatus}.`,
+    });
+  } catch {
     return NextResponse.json({ error: "Failed to update fee record." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const adminAuth = await getAuthenticatedAdmin();
+    if (!adminAuth) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "ID is required" }, { status: 400 });
+    }
+    const token = await getAdminAccessToken();
+    await deleteDocument("feeRecords", id, token || undefined);
+    await logAdminActivity(token || "", adminAuth.admin, "delete", "fees", `Deleted fee record ${id}`, id);
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete fee record." }, { status: 500 });
   }
 }

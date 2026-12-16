@@ -1,15 +1,24 @@
+const RAW_SITE_ENV = (process.env.NEXT_PUBLIC_SITE_URL || "").trim();
+export const DEFAULT_SITE_URL = (
+  !RAW_SITE_ENV || RAW_SITE_ENV.includes("humnaacademy.com")
+    ? "https://humnaacademy.vercel.app"
+    : RAW_SITE_ENV
+).replace(/\/+$/, "");
+
 export const ACADEMY_CONFIG = {
   name: "Humna Academy",
   tagline: "Online Quran Academy and Islamic Education",
+  siteUrl: DEFAULT_SITE_URL,
   phone: "+92 301 7291844",
-  whatsappRaw: "923017291844",
+  whatsappRaw: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "923017291844",
+  socialHandle: "@humnaacademy",
   social: {
-    facebook: "https://www.facebook.com/humnaacademy/",
-    youtube: "https://www.youtube.com/@HAMNAACADEMY",
-    tiktok: "https://www.tiktok.com/@hamnaacademy",
-    instagram: "https://www.instagram.com/acdemyhumna/",
+    facebook: "https://www.facebook.com/humnaacademy",
+    youtube: "https://www.youtube.com/@humnaacademy",
+    tiktok: "https://www.tiktok.com/@humnaacademy",
+    instagram: "https://www.instagram.com/humnaacademy",
   },
-  demoModeNotice: "Demo / Standalone Mode: Booking requests are securely prepared and can be forwarded directly to the academy via official WhatsApp or processed via Supabase when configured.",
+  demoModeNotice: "Template Model Mode: Booking inquiries can be saved to Cloud Firestore or forwarded directly via WhatsApp.",
 };
 
 export const COMMON_TIMEZONES = [
@@ -30,6 +39,72 @@ export const TEACHING_LANGUAGES = [
   "Punjabi",
   "Arabic (Instructional)",
 ];
+
+export const WEEKDAYS = [
+  { key: "Mon", label: "Monday" },
+  { key: "Tue", label: "Tuesday" },
+  { key: "Wed", label: "Wednesday" },
+  { key: "Thu", label: "Thursday" },
+  { key: "Fri", label: "Friday" },
+  { key: "Sat", label: "Saturday" },
+  { key: "Sun", label: "Sunday" },
+] as const;
+
+export const DURATION_OPTIONS = [
+  { value: 30, label: "30 mins" },
+  { value: 45, label: "45 mins" },
+  { value: 60, label: "60 mins" },
+] as const;
+
+export const COUNTRIES_LIST = [
+  "United Kingdom",
+  "United States",
+  "Canada",
+  "Australia",
+  "United Arab Emirates",
+  "Saudi Arabia",
+  "Pakistan",
+  "Qatar",
+  "Kuwait",
+  "Germany",
+  "France",
+  "Netherlands",
+  "Norway",
+  "Sweden",
+  "New Zealand",
+  "Malaysia",
+  "Singapore",
+  "South Africa",
+  "Ireland",
+  "Other",
+];
+
+export const PAYMENT_METHODS = [
+  "Bank Transfer",
+  "Card / Stripe",
+  "Wise",
+  "PayPal",
+  "JazzCash / EasyPaisa",
+  "Cash",
+] as const;
+
+export const TRIAL_SOURCES = [
+  "Homepage",
+  "Book Trial Page",
+  "Course Page",
+  "Pricing Page",
+  "WhatsApp Direct",
+  "Social Media / Ad",
+  "Referral",
+] as const;
+
+export const EXAM_TYPES = [
+  "Qaida test",
+  "Nazra test",
+  "Tajweed test",
+  "Hifz test (Sabaq, Sabqi, Manzil)",
+  "Monthly review",
+] as const;
 
 export function buildWhatsAppLink(
   type: 'general' | 'course' | 'trial' | 'pricing',

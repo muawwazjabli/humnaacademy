@@ -573,6 +573,77 @@ export default function AdminCoursesPage() {
                     <option value="draft">Draft / Unpublished</option>
                   </select>
                 </div>
+                <div>
+                  <label className="font-semibold block mb-1">Price Display (e.g. From $45/month)</label>
+                  <input
+                    type="text"
+                    value={editing.priceDisplay || ""}
+                    onChange={(e) => setEditing({ ...editing, priceDisplay: e.target.value })}
+                    placeholder="From $45/month"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Age Range</label>
+                  <input
+                    type="text"
+                    value={editing.ageRange || ""}
+                    onChange={(e) => setEditing({ ...editing, ageRange: e.target.value })}
+                    placeholder="e.g. Ages 5–12 or Ages 6 to Adult"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Expected Duration (Weeks)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editing.durationWeeks ?? 16}
+                    onChange={(e) => setEditing({ ...editing, durationWeeks: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Lead Instructor Slot</label>
+                  <input
+                    type="text"
+                    value={editing.assignedTeacherName || ""}
+                    onChange={(e) => setEditing({ ...editing, assignedTeacherName: e.target.value })}
+                    placeholder="Optional teacher name"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Sample Lesson Audio/Video URL</label>
+                  <input
+                    type="url"
+                    value={editing.sampleLessonUrl || ""}
+                    onChange={(e) => setEditing({ ...editing, sampleLessonUrl: e.target.value })}
+                    placeholder="https://youtube.com/... or MP3 URL"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Sample Lesson Button Label</label>
+                  <input
+                    type="text"
+                    value={editing.sampleLessonLabel || ""}
+                    onChange={(e) => setEditing({ ...editing, sampleLessonLabel: e.target.value })}
+                    placeholder="Listen to 2-Min Sample Lesson"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-semibold block mb-1">&quot;Who Is It For&quot; Differentiation Summary</label>
+                <input
+                  type="text"
+                  value={editing.whoIsItFor || ""}
+                  onChange={(e) => setEditing({ ...editing, whoIsItFor: e.target.value })}
+                  placeholder="Best for beginners ages 4+ wanting step-by-step phonetics..."
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                />
               </div>
 
               <ImageUploader
@@ -633,6 +704,90 @@ export default function AdminCoursesPage() {
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                   />
                 </div>
+              </div>
+
+              {/* Curriculum Modules Editor */}
+              <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs uppercase tracking-wider text-emerald-900 dark:text-amber-300">
+                    Curriculum Modules Editor
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({
+                        ...editing,
+                        curriculum: [
+                          ...(editing.curriculum || []),
+                          {
+                            weekOrModule: `Module ${(editing.curriculum || []).length + 1}`,
+                            title: "",
+                            topics: [],
+                          },
+                        ],
+                      })
+                    }
+                    className="px-3 py-1 rounded-lg bg-emerald-900 text-white text-[11px] font-bold"
+                  >
+                    + Add Module
+                  </button>
+                </div>
+                {(editing.curriculum || []).map((mod, mIdx) => (
+                  <div key={mIdx} className="p-3 rounded-xl bg-white dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Week / Stage"
+                        value={mod.weekOrModule}
+                        onChange={(e) => {
+                          const next = [...(editing.curriculum || [])];
+                          next[mIdx] = { ...mod, weekOrModule: e.target.value };
+                          setEditing({ ...editing, curriculum: next });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Module Title"
+                        value={mod.title}
+                        onChange={(e) => {
+                          const next = [...(editing.curriculum || [])];
+                          next[mIdx] = { ...mod, title: e.target.value };
+                          setEditing({ ...editing, curriculum: next });
+                        }}
+                        className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800"
+                      />
+                    </div>
+                    <div className="flex gap-2 items-center">
+                      <input
+                        type="text"
+                        placeholder="Topics (comma separated)"
+                        value={(mod.topics || []).join(", ")}
+                        onChange={(e) => {
+                          const next = [...(editing.curriculum || [])];
+                          next[mIdx] = {
+                            ...mod,
+                            topics: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                          };
+                          setEditing({ ...editing, curriculum: next });
+                        }}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditing({
+                            ...editing,
+                            curriculum: (editing.curriculum || []).filter((_, i) => i !== mIdx),
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 font-bold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <div className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-emerald-900">

@@ -8,6 +8,7 @@ import { useAdmin } from "@/components/admin/AdminContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { RichTextEditor } from "@/components/admin/RichTextEditor";
+import { PaginationBar } from "@/components/PaginationBar";
 import { BlogPost } from "@/types";
 
 const BLOG_CATEGORIES = [
@@ -43,6 +44,8 @@ export default function AdminBlogsPage() {
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [isNew, setIsNew] = useState(true);
@@ -150,6 +153,7 @@ export default function AdminBlogsPage() {
   const filtered = blogs.filter((b) =>
     q ? `${b.title} ${b.urduTitle || ""} ${b.category} ${b.excerpt}`.toLowerCase().includes(q) : true
   );
+  const paginatedBlogs = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
@@ -209,7 +213,7 @@ export default function AdminBlogsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((post) => (
+                paginatedBlogs.map((post) => (
                   <tr key={post.id || post.slug} className="hover:bg-gray-50/70 dark:hover:bg-emerald-950/30">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
@@ -288,6 +292,13 @@ export default function AdminBlogsPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          itemLabel="articles"
+        />
       </div>
 
       {/* Blog Editor Modal */}

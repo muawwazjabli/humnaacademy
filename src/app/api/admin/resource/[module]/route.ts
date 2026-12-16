@@ -14,6 +14,7 @@ import {
   setDocument,
   updateDocument,
 } from "@/lib/firebase-rest";
+import { stripSecrets, splitTeacherRecord } from "@/lib/portal-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -106,6 +107,41 @@ const MODULE_MAP: Record<string, ModuleConfig> = {
     permission: "activityLogs",
     label: "Activity Logs",
   },
+  fees: {
+    collection: "feeRecords",
+    permission: "students",
+    label: "Fee Ledger",
+  },
+  exams: {
+    collection: "exams",
+    permission: "students",
+    label: "Student Exams",
+  },
+  makeups: {
+    collection: "makeups",
+    permission: "students",
+    label: "Makeup Classes",
+  },
+  "parent-reports": {
+    collection: "parentReports",
+    permission: "students",
+    label: "Monthly Parent Reports",
+  },
+  reminders: {
+    collection: "reminders",
+    permission: "students",
+    label: "Reminders Log",
+  },
+  "teacher-attendance": {
+    collection: "teacherAttendance",
+    permission: "teachers",
+    label: "Teacher Attendance",
+  },
+  "teacher-salaries": {
+    collection: "teacherSalaries",
+    permission: "settings",
+    label: "Teacher Salaries",
+  },
 };
 
 function revalidatePublic(paths?: string[]) {
@@ -146,7 +182,16 @@ export async function GET(
     if (!single.doc) {
       return NextResponse.json({ error: "Record not found" }, { status: 404 });
     }
-    return NextResponse.json({ item: single.doc.data });
+    if (params.module === "teachers") {
+      const priv = await getDocument("teacherPrivate", idParam, auth.authToken);
+      const merged = stripSecrets({ ...single.doc.data, ...(priv.doc?.data || {}), id: single.doc.id });
+      return NextResponse.json({ item: merged });
+    }
+    const safeItem =
+      params.module === "students"
+        ? stripSecrets(single.doc.data)
+        : single.doc.data;
+    return NextResponse.json({ item: safeItem });
   }
 
   const res = await listCollection(cfg.collection, auth.authToken, 400);
@@ -154,8 +199,21 @@ export async function GET(
     return NextResponse.json({ error: res.error }, { status: 500 });
   }
 
+  let privMap = new Map<string, any>();
+  if (params.module === "teachers") {
+    const privList = await listCollection("teacherPrivate", auth.authToken, 200);
+    for (const p of privList.docs) {
+      privMap.set(p.id, p.data);
+    }
+  }
+
   // Sort most recent first (or displayOrder ascending if present)
-  const items = res.docs.map((d) => d.data);
+  const items = res.docs.map((d) => {
+    if (params.module === "teachers") {
+      return stripSecrets({ ...d.data, ...(privMap.get(d.id) || {}), id: d.id });
+    }
+    return params.module === "students" ? stripSecrets({ ...d.data, id: d.id }) : { ...d.data, id: d.id };
+  });
   items.sort((a: any, b: any) => {
     if (typeof a.displayOrder === "number" && typeof b.displayOrder === "number") {
       return a.displayOrder - b.displayOrder;
@@ -191,10 +249,53 @@ export async function POST(
   }
 
   try {
-    const body = await req.json();
-    const docId = body.id || body.slug || undefined;
+    const rawBody = await req.json();
+    const body =
+      params.module === "students" || params.module === "teachers"
+        ? stripSecrets(rawBody)
+        : rawBody;
     const now = new Date().toISOString();
 
+    if (params.module === "teachers") {
+      const { publicData, privateData } = splitTeacherRecord(body);
+      const docId = publicData.id || `teacher-${Date.now().toString(36)}`;
+      const pubPayload = {
+        ...publicData,
+        id: docId,
+        createdBy: auth.admin.email,
+        updatedBy: auth.admin.email,
+        createdAt: publicData.createdAt || now,
+        updatedAt: now,
+      };
+      const result = await setDocument("teachers", pubPayload, docId, auth.authToken);
+      if (!result.success) {
+        return NextResponse.json({ error: result.error || "Failed to save teacher" }, { status: 500 });
+      }
+      if (Object.keys(privateData).length > 0) {
+        await setDocument(
+          "teacherPrivate",
+          { ...privateData, teacherId: docId, updatedAt: now },
+          docId,
+          auth.authToken
+        );
+      }
+      await logAdminActivity(
+        auth.authToken,
+        auth.admin,
+        "Created Teacher",
+        cfg.label,
+        `${auth.admin.name} created teacher profile (${docId}) with split private doc.`,
+        docId
+      );
+      revalidatePublic(cfg.revalidatePaths);
+      return NextResponse.json({
+        success: true,
+        id: docId,
+        item: { ...pubPayload, ...privateData },
+      });
+    }
+
+    const docId = body.id || body.slug || undefined;
     const payload = {
       ...body,
       createdBy: auth.admin.email,
@@ -258,7 +359,11 @@ export async function PATCH(
   }
 
   try {
-    const body = await req.json();
+    const rawBody = await req.json();
+    const body =
+      params.module === "students" || params.module === "teachers"
+        ? stripSecrets(rawBody)
+        : rawBody;
     const { id, ...updates } = body;
 
     // Special bulk action for notifications: markAllRead
@@ -274,6 +379,38 @@ export async function PATCH(
 
     if (!id) {
       return NextResponse.json({ error: "Record ID is required for update." }, { status: 400 });
+    }
+
+    if (params.module === "teachers") {
+      const { publicData, privateData } = splitTeacherRecord({ ...updates, id });
+      const now = new Date().toISOString();
+      if (Object.keys(publicData).length > 1) {
+        await updateDocument(
+          "teachers",
+          id,
+          { ...publicData, updatedBy: auth.admin.email, updatedAt: now },
+          auth.authToken
+        );
+      }
+      if (Object.keys(privateData).length > 1) {
+        const existingPriv = await getDocument("teacherPrivate", id, auth.authToken);
+        await setDocument(
+          "teacherPrivate",
+          { ...(existingPriv.doc?.data || {}), ...privateData, teacherId: id, updatedAt: now },
+          id,
+          auth.authToken
+        );
+      }
+      await logAdminActivity(
+        auth.authToken,
+        auth.admin,
+        `Updated ${cfg.label}`,
+        cfg.label,
+        `${auth.admin.name} updated teacher ${id} (public/private split preserved).`,
+        id
+      );
+      revalidatePublic(cfg.revalidatePaths);
+      return NextResponse.json({ success: true, item: { ...publicData, ...privateData, id } });
     }
 
     const payload = {
@@ -343,6 +480,9 @@ export async function DELETE(
   const result = await deleteDocument(cfg.collection, id, auth.authToken);
   if (!result.success) {
     return NextResponse.json({ error: result.error || "Failed to delete record" }, { status: 500 });
+  }
+  if (params.module === "teachers") {
+    await deleteDocument("teacherPrivate", id, auth.authToken);
   }
 
   await logAdminActivity(

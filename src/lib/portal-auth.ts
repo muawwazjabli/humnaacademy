@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 import { getAdminAccessToken } from "./firebase-admin-sdk";
 import { getDocument, listCollection } from "./firebase-rest";
-import { StudentRecord, TeacherProfile } from "@/types";
+import { StudentRecord, TeacherPrivateRecord, TeacherProfile } from "@/types";
 
 export const STUDENT_COOKIE_NAME = "humna_student_session";
 export const TEACHER_COOKIE_NAME = "humna_teacher_session";
@@ -13,12 +13,70 @@ export interface PortalSessionPayload {
   name: string;
   username: string;
   issuedAt: number;
+  isAdminPreview?: boolean;
+  isDemoSession?: boolean;
+}
+
+export function stripSecrets<T extends Record<string, any>>(record: T): T {
+  const copy = { ...record };
+  if ("portalPassword" in copy) {
+    delete copy.portalPassword;
+  }
+  return copy;
+}
+
+const TEACHER_PRIVATE_KEYS = new Set([
+  "portalPassword",
+  "portalUsername",
+  "authUid",
+  "authEmail",
+  "hasPortalAccount",
+  "mustChangePassword",
+  "tempPasswordExpiresAt",
+  "passwordUpdatedAt",
+  "phone",
+  "email",
+  "perClassRate",
+  "salaryCurrency",
+]);
+
+export function splitTeacherRecord(raw: Record<string, any>): {
+  publicData: TeacherProfile;
+  privateData: Partial<TeacherPrivateRecord>;
+} {
+  const publicData: Record<string, any> = {};
+  const privateData: Record<string, any> = {};
+  for (const [k, v] of Object.entries(raw || {})) {
+    if (k === "portalPassword" || k === "active") continue; // never store portalPassword or legacy active flag
+    if (TEACHER_PRIVATE_KEYS.has(k)) {
+      privateData[k] = v;
+    } else {
+      publicData[k] = v;
+    }
+  }
+  if (raw.id) privateData.teacherId = raw.id;
+  if (typeof raw.photoConsent === "boolean") privateData.photoConsent = raw.photoConsent;
+  if (typeof raw.isDemo === "boolean") privateData.isDemo = raw.isDemo;
+  return {
+    publicData: publicData as TeacherProfile,
+    privateData: privateData as Partial<TeacherPrivateRecord>,
+  };
+}
+
+export function sanitizePublicTeacher(teacher: TeacherProfile): TeacherProfile {
+  const { publicData } = splitTeacherRecord(teacher as any);
+  // Show photo publicly ONLY if photoConsent is explicitly true (or placeholder/sample SVG)
+  if (!publicData.photoConsent) {
+    delete publicData.photoUrl;
+  }
+  return publicData;
 }
 
 function getPortalKey(): Buffer {
-  const secret =
-    process.env.ADMIN_SESSION_SECRET ||
-    `${process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "humna"}-portal-v1`;
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret || secret.trim().length < 16) {
+    throw new Error("ADMIN_SESSION_SECRET is missing or too short (fails closed).");
+  }
   return crypto.createHash("sha256").update(secret).digest();
 }
 
@@ -53,10 +111,13 @@ export function decryptPortalSession(token: string): PortalSessionPayload | null
   }
 }
 
-export async function getAuthenticatedStudent(): Promise<{
+export async function getAuthenticatedStudent(activeChildId?: string | null): Promise<{
   session: PortalSessionPayload;
   student: StudentRecord;
+  siblings: StudentRecord[];
   teacher?: TeacherProfile | null;
+  isAdminPreview: boolean;
+  isDemoSession: boolean;
 } | null> {
   const cookieStore = cookies();
   const raw = cookieStore.get(STUDENT_COOKIE_NAME)?.value;
@@ -69,22 +130,57 @@ export async function getAuthenticatedStudent(): Promise<{
   const res = await getDocument<StudentRecord>("students", session.id, token || undefined);
   if (!res.doc) return null;
 
-  const student = res.doc.data;
-  if (student.status === "Inactive") return null;
+  const primaryStudent = stripSecrets(res.doc.data);
+  const isDemoSession = Boolean(session.isDemoSession || primaryStudent.isDemo);
 
-  let teacher: TeacherProfile | null = null;
-  if (student.assignedTeacherId) {
-    const tRes = await getDocument<TeacherProfile>("teachers", student.assignedTeacherId, token || undefined);
-    if (tRes.doc) teacher = tRes.doc.data;
+  // Strict demo isolation: demo cookie can only ever bind to a demo student
+  if (session.isDemoSession && !primaryStudent.isDemo) return null;
+  if (primaryStudent.status === "Inactive" && !session.isAdminPreview) return null;
+
+  // Resolve siblings linked under the same Firebase Auth UID or familyId (excluding demo mixing)
+  let siblings: StudentRecord[] = [primaryStudent];
+  if (!isDemoSession && (primaryStudent.authUid || primaryStudent.familyId)) {
+    const allStudents = await listCollection<StudentRecord>("students", token || undefined, 250);
+    const matched = allStudents.docs
+      .map((d) => stripSecrets({ ...d.data, id: d.id }))
+      .filter((s) => {
+        if (s.isDemo) return false;
+        if (primaryStudent.authUid && s.authUid && s.authUid === primaryStudent.authUid) return true;
+        if (primaryStudent.familyId && s.familyId && s.familyId === primaryStudent.familyId) return true;
+        return s.id === primaryStudent.id;
+      });
+    if (matched.length > 0) siblings = matched;
   }
 
-  return { session, student, teacher };
+  const chosenStudent =
+    (activeChildId ? siblings.find((s) => s.id === activeChildId) : null) || primaryStudent;
+
+  let teacher: TeacherProfile | null = null;
+  if (chosenStudent.assignedTeacherId) {
+    const tRes = await getDocument<TeacherProfile>(
+      "teachers",
+      chosenStudent.assignedTeacherId,
+      token || undefined
+    );
+    if (tRes.doc) teacher = sanitizePublicTeacher(tRes.doc.data);
+  }
+
+  return {
+    session,
+    student: chosenStudent,
+    siblings,
+    teacher,
+    isAdminPreview: Boolean(session.isAdminPreview),
+    isDemoSession,
+  };
 }
 
 export async function getAuthenticatedTeacher(): Promise<{
   session: PortalSessionPayload;
   teacher: TeacherProfile;
   students: StudentRecord[];
+  isAdminPreview: boolean;
+  isDemoSession: boolean;
 } | null> {
   const cookieStore = cookies();
   const raw = cookieStore.get(TEACHER_COOKIE_NAME)?.value;
@@ -94,21 +190,70 @@ export async function getAuthenticatedTeacher(): Promise<{
   if (!session || session.type !== "teacher") return null;
 
   const token = await getAdminAccessToken();
-  const tRes = await getDocument<TeacherProfile>("teachers", session.id, token || undefined);
+  const [tRes, privRes] = await Promise.all([
+    getDocument<TeacherProfile>("teachers", session.id, token || undefined),
+    getDocument<TeacherPrivateRecord>("teacherPrivate", session.id, token || undefined),
+  ]);
   if (!tRes.doc) return null;
 
-  const teacher = tRes.doc.data;
-  if (teacher.active === false) return null;
+  const mergedTeacher: TeacherProfile = stripSecrets({
+    ...tRes.doc.data,
+    ...(privRes.doc?.data || {}),
+    id: tRes.doc.id,
+  });
 
-  // Fetch all students assigned to this teacher
-  const sRes = await listCollection<StudentRecord>("students", token || undefined, 100);
+  const isDemoSession = Boolean(session.isDemoSession || mergedTeacher.isDemo);
+  if (session.isDemoSession && !mergedTeacher.isDemo) return null;
+  if (mergedTeacher.status === "draft" && !session.isAdminPreview && !mergedTeacher.isDemo) return null;
+
+  const sRes = await listCollection<StudentRecord>("students", token || undefined, 250);
   const students = sRes.docs
-    .map((d) => d.data)
-    .filter(
-      (s) =>
-        s.assignedTeacherId === teacher.id ||
-        (s.assignedTeacherName && s.assignedTeacherName.toLowerCase() === teacher.name.toLowerCase())
-    );
+    .map((d) => stripSecrets({ ...d.data, id: d.id }))
+    .filter((s) => {
+      // Strict demo isolation: demo teacher only sees demo students; real teachers never see demo students
+      if (isDemoSession && !s.isDemo) return false;
+      if (!isDemoSession && s.isDemo) return false;
+      return (
+        s.assignedTeacherId === mergedTeacher.id ||
+        (s.assignedTeacherName &&
+          s.assignedTeacherName.toLowerCase() === mergedTeacher.name.toLowerCase())
+      );
+    });
 
-  return { session, teacher, students };
+  return {
+    session,
+    teacher: mergedTeacher,
+    students,
+    isAdminPreview: Boolean(session.isAdminPreview),
+    isDemoSession,
+  };
+}
+
+/**
+ * Verifies that a student portal user only reads/acts on themselves or an explicitly
+ * linked sibling under the same parent login. Returns `{ allowed: true, studentId }`
+ * or `{ allowed: false }` so cross-student queries fail closed with 403.
+ */
+export function resolveScopedStudentId(
+  studentAuth: { student: StudentRecord; siblings: StudentRecord[] },
+  requestedStudentId?: string | null
+): { allowed: true; studentId: string } | { allowed: false } {
+  if (!requestedStudentId) {
+    return { allowed: true, studentId: studentAuth.student.id };
+  }
+  const match = studentAuth.siblings.find((s) => s.id === requestedStudentId);
+  if (!match) {
+    return { allowed: false };
+  }
+  return { allowed: true, studentId: match.id };
+}
+
+export function isRecordDemo(rec: { isDemo?: boolean; id?: string; studentId?: string; teacherId?: string }): boolean {
+  return Boolean(
+    rec.isDemo ||
+      rec.id === "student-demo" ||
+      rec.id === "teacher-demo" ||
+      rec.studentId === "student-demo" ||
+      rec.teacherId === "teacher-demo"
+  );
 }

@@ -1,4 +1,5 @@
 import { TrialBookingPayload } from "@/types";
+import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 
 export interface FirebaseConfig {
   apiKey: string;
@@ -98,19 +99,29 @@ export async function saveTrialBookingToFirebase(
         },
       },
       preferredTime: { stringValue: data.preferredTime || "Flexible" },
+      trialDate: { stringValue: data.trialDate || "" },
+      trialTime: { stringValue: data.trialTime || data.preferredTime || "" },
+      trialTimezone: { stringValue: data.timeZone || "UTC" },
       timeZone: { stringValue: data.timeZone || "UTC" },
       additionalMessage: { stringValue: data.additionalMessage || "" },
+      referralCode: { stringValue: data.referralCode || "" },
       status: { stringValue: "New" },
-      source: { stringValue: "Humna Academy Website" },
+      source: { stringValue: data.source || "Book Trial Page" },
       createdAt: { timestampValue: new Date().toISOString() },
       updatedAt: { timestampValue: new Date().toISOString() },
     };
 
+    const saToken = await getAdminAccessToken().catch(() => null);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (saToken) {
+      headers.Authorization = `Bearer ${saToken}`;
+    }
+
     const res = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify({
         fields: firestoreFields,
       }),

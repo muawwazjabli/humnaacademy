@@ -23,21 +23,69 @@ import {
   Check,
   X,
   FileText,
+  Key,
+  Lock,
 } from "lucide-react";
-import { DailyClassReport, LeaveRequestRecord, StudentRecord, TeacherProfile } from "@/types";
+import { DailyClassReport, ExamType, LeaveRequestRecord, PortalMessageRecord, StudentRecord, TeacherAvailabilitySlot, TeacherProfile } from "@/types";
 import { DigitalQuranReader } from "@/components/DigitalQuranReader";
+import { COMMON_TIMEZONES, EXAM_TYPES } from "@/lib/constants";
+import { WEEKDAY_KEYS, extractStudentSchedule, format24hTo12h, getHalfHourTimeOptions } from "@/lib/schedule-utils";
+import {
+  PortalForgotPasswordPanel,
+  PortalChangePasswordModal,
+} from "@/components/PortalPasswordTools";
+
+const TEACHER_TIME_SLOTS = getHalfHourTimeOptions();
 
 export default function TeacherPortalPage() {
   const [loading, setLoading] = useState(true);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestRecord[]>([]);
+  const [portalMessages, setPortalMessages] = useState<PortalMessageRecord[]>([]);
+  const [isAdminPreview, setIsAdminPreview] = useState(false);
+  const [isDemoSession, setIsDemoSession] = useState(false);
+  const [msgModalStudent, setMsgModalStudent] = useState<StudentRecord | null>(null);
+  const [msgText, setMsgText] = useState("");
+  const [sendingMsg, setSendingMsg] = useState(false);
+
+  // Password Reset & Change
+  const [forgotMode, setForgotMode] = useState(false);
+  const [changePassOpen, setChangePassOpen] = useState(false);
+  const [demoLoginLoading, setDemoLoginLoading] = useState(false);
 
   // Reader toggle
   const [showReader, setShowReader] = useState(false);
 
   // Daily Report Modal
   const [reportModalStudent, setReportModalStudent] = useState<StudentRecord | null>(null);
+
+  // Exam Entry Modal
+  const [examModalStudent, setExamModalStudent] = useState<StudentRecord | null>(null);
+  const [examForm, setExamForm] = useState({
+    type: "Qaida test" as ExamType,
+    date: new Date().toISOString().slice(0, 10),
+    score: "90/100",
+    result: "Pass" as "Pass" | "Needs work",
+    examinerNotes: "",
+  });
+  const [savingExam, setSavingExam] = useState(false);
+
+  // Teacher Availability Modal
+  const [availModalOpen, setAvailModalOpen] = useState(false);
+  const [availSlots, setAvailSlots] = useState<TeacherAvailabilitySlot[]>([]);
+  const [availTimezone, setAvailTimezone] = useState("Asia/Karachi");
+  const [savingAvail, setSavingAvail] = useState(false);
+
+  // Teacher Leave / Cancel Class Modal
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelForm, setCancelForm] = useState({
+    type: "cancel_class" as "cancel_class" | "leave",
+    studentId: "",
+    date: new Date().toISOString().slice(0, 10),
+    reason: "",
+  });
+  const [savingCancel, setSavingCancel] = useState(false);
   const [reportForm, setReportForm] = useState<{
     date: string;
     attendance: "Present" | "Absent" | "Leave";
@@ -46,6 +94,7 @@ export default function TeacherPortalPage() {
     manzil: string;
     tajweedMistakes: number;
     rating: number;
+    homeworkTask: string;
     teacherNotes: string;
   }>({
     date: new Date().toISOString().slice(0, 10),
@@ -55,6 +104,7 @@ export default function TeacherPortalPage() {
     manzil: "",
     tajweedMistakes: 0,
     rating: 5,
+    homeworkTask: "",
     teacherNotes: "",
   });
   const [savingReport, setSavingReport] = useState(false);
@@ -74,12 +124,23 @@ export default function TeacherPortalPage() {
         const data = await res.json();
         setTeacher(data.teacher);
         setStudents(data.students || []);
+        setIsAdminPreview(Boolean(data.isAdminPreview));
+        setIsDemoSession(Boolean(data.isDemoSession || data.teacher?.isDemo));
+        setAvailSlots(data.teacher?.availabilitySlots || []);
+        setAvailTimezone(data.teacher?.timezone || "Asia/Karachi");
 
-        // Load leave requests
-        const lRes = await fetch("/api/portal/leave-requests", { cache: "no-store" });
+        // Load leave requests & safe parent messages
+        const [lRes, mRes] = await Promise.all([
+          fetch("/api/portal/leave-requests", { cache: "no-store" }),
+          fetch("/api/portal/messages", { cache: "no-store" }),
+        ]);
         if (lRes.ok) {
           const lData = await lRes.json();
           setLeaveRequests(lData.requests || []);
+        }
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          setPortalMessages(mData.messages || []);
         }
       } else {
         setTeacher(null);
@@ -131,6 +192,10 @@ export default function TeacherPortalPage() {
 
   const handleSaveDailyReport = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAdminPreview || isDemoSession) {
+      alert("Demo & read-only preview accounts cannot save daily reports.");
+      return;
+    }
     if (!reportModalStudent) return;
     setSavingReport(true);
     try {
@@ -155,6 +220,7 @@ export default function TeacherPortalPage() {
           manzil: "",
           tajweedMistakes: 0,
           rating: 5,
+          homeworkTask: "",
           teacherNotes: "",
         });
       }, 1500);
@@ -165,18 +231,123 @@ export default function TeacherPortalPage() {
     }
   };
 
+  const handleSendParentMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!msgModalStudent || !msgText.trim()) return;
+    if (isDemoSession || isAdminPreview) {
+      alert("Demo & preview sessions are read-only.");
+      return;
+    }
+    setSendingMsg(true);
+    try {
+      const res = await fetch("/api/portal/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: msgModalStudent.id, message: msgText }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to send");
+      if (json.message) {
+        setPortalMessages((prev) => [...prev, json.message]);
+        setMsgText("");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Could not send message.");
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
   const handleUpdateLeaveStatus = async (id: string, status: "approved" | "rejected") => {
+    if (isAdminPreview) {
+      alert("Read-only Admin Preview cannot update leave status.");
+      return;
+    }
     try {
       await fetch("/api/portal/leave-requests", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id, status, grantMakeup: status === "approved" }),
       });
       setLeaveRequests((prev) =>
         prev.map((r) => (r.id === id ? { ...r, status } : r))
       );
     } catch {
       alert("Failed to update status.");
+    }
+  };
+
+  const handleSaveExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isAdminPreview) {
+      alert("Read-only preview cannot record exam grades.");
+      return;
+    }
+    if (!examModalStudent) return;
+    setSavingExam(true);
+    try {
+      const res = await fetch("/api/portal/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: examModalStudent.id, ...examForm }),
+      });
+      if (!res.ok) throw new Error("Failed to save exam");
+      setExamModalStudent(null);
+      alert(`Assessment recorded for ${examModalStudent.fullName}.`);
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingExam(false);
+    }
+  };
+
+  const handleSaveAvailability = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isAdminPreview) {
+      alert("Read-only preview cannot update availability.");
+      return;
+    }
+    setSavingAvail(true);
+    try {
+      const res = await fetch("/api/portal/teacher/availability", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ availabilitySlots: availSlots, timezone: availTimezone }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save availability");
+      setAvailModalOpen(false);
+      await checkAuth();
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingAvail(false);
+    }
+  };
+
+  const handleSubmitCancelOrLeave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isAdminPreview) {
+      alert("Read-only preview cannot submit leave/cancellation requests.");
+      return;
+    }
+    setSavingCancel(true);
+    try {
+      const res = await fetch("/api/portal/leave-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requesterRole: "teacher", ...cancelForm }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to submit");
+      setLeaveRequests((prev) => [data.request, ...prev]);
+      setCancelModalOpen(false);
+      setCancelForm({ type: "cancel_class", studentId: "", date: new Date().toISOString().slice(0, 10), reason: "" });
+      alert("Submitted! If a specific student class was cancelled, a makeup credit was automatically logged.");
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingCancel(false);
     }
   };
 
@@ -213,59 +384,110 @@ export default function TeacherPortalPage() {
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4 text-xs">
-            <div>
-              <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-                Teacher Username / Email / Name
-              </label>
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username or email"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-                Portal Password
-              </label>
-              <div className="relative">
+          {forgotMode ? (
+            <PortalForgotPasswordPanel
+              role="teacher"
+              onBack={() => {
+                setForgotMode(false);
+                setLoginError("");
+              }}
+            />
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-4 text-xs">
+              <div>
+                <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
+                  Teacher Username / Email / Name
+                </label>
                 <input
-                  type={showPassword ? "text" : "password"}
+                  type="text"
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter teacher password"
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter your username or email"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-3 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
-            >
-              {loginLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Logging In...</span>
-                </>
-              ) : (
-                <span>Sign In to Teacher Portal</span>
-              )}
-            </button>
-          </form>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-gray-700 dark:text-gray-300">
+                    Portal Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setLoginError("");
+                    }}
+                    className="text-[11px] font-semibold text-amber-700 dark:text-brand-gold hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter teacher password"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    title={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full py-3 rounded-xl bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+              >
+                {loginLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Logging In...</span>
+                  </>
+                ) : (
+                  <span>Sign In to Teacher Portal</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={demoLoginLoading}
+                onClick={async () => {
+                  setDemoLoginLoading(true);
+                  setLoginError("");
+                  try {
+                    const res = await fetch("/api/portal/demo-login", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ role: "teacher" }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok) throw new Error(d.error || "Demo unavailable");
+                    await checkAuth();
+                  } catch (err: any) {
+                    setLoginError(err?.message || "Could not launch demo.");
+                  } finally {
+                    setDemoLoginLoading(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-amber-100 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>{demoLoginLoading ? "Opening Demo..." : "Try Demo Teacher Account"}</span>
+              </button>
+            </form>
+          )}
 
           <div className="pt-4 border-t border-gray-100 dark:border-emerald-900/60 text-center space-y-2">
             <p className="text-[11px] text-gray-500">
@@ -287,8 +509,34 @@ export default function TeacherPortalPage() {
   }
 
   // Logged in: Display Teacher Profile & Assigned Students
+  const mustForcePasswordChange = Boolean(teacher.mustChangePassword && !isAdminPreview && !isDemoSession);
+
   return (
     <div className="py-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 animate-fadeIn">
+      {isDemoSession && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-2 font-bold">
+            <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>DEMO MODE (Read-Only Showcase) — Sample Teacher Workspace. Real student data is never visible.</span>
+          </div>
+          <Link href="/portal" className="px-3 py-1 rounded-lg bg-amber-700 text-white font-bold hover:bg-amber-800 shrink-0">
+            Portal Hub
+          </Link>
+        </div>
+      )}
+
+      {isAdminPreview && (
+        <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-between gap-3 text-xs text-blue-900 dark:text-blue-200">
+          <div className="flex items-center gap-2 font-bold">
+            <Lock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>Admin Read-Only Preview Mode — Reports, approvals & password changes are disabled.</span>
+          </div>
+          <Link href="/admin/teachers" className="px-3 py-1 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700">
+            Back to Admin
+          </Link>
+        </div>
+      )}
+
       {/* Top Banner */}
       <div className="bg-gradient-to-r from-amber-900 via-amber-950 to-brand-deep rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
@@ -306,7 +554,7 @@ export default function TeacherPortalPage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-brand-gold text-[11px] font-semibold">
               <ShieldCheck className="w-3 h-3" />
-              <span>Certified Faculty Member</span>
+              <span>{teacher.isDemo ? "Demo Teacher Workspace (Sample)" : "Academy Teacher Portal"}</span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold">{teacher.name}</h1>
             <p className="text-xs sm:text-sm text-brand-cream/80">
@@ -315,7 +563,17 @@ export default function TeacherPortalPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {!isAdminPreview && (
+            <button
+              onClick={() => setChangePassOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition-all"
+            >
+              <Key className="w-3.5 h-3.5 text-brand-gold" />
+              <span>Change Password</span>
+            </button>
+          )}
+
           <button
             onClick={() => setShowReader(!showReader)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-gold/20 hover:bg-brand-gold/30 border border-brand-gold/40 text-brand-gold text-xs font-bold transition-all shadow-sm"
@@ -355,8 +613,70 @@ export default function TeacherPortalPage() {
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2 Cols): Assigned Students List */}
+        {/* Left Column (2 Cols): Today's Classes & Assigned Students List */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Today's Classes Card */}
+          {(() => {
+            const todayKey = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
+            const todays = students
+              .filter((st) => st.status === "Active" && extractStudentSchedule(st).weekdays.includes(todayKey))
+              .sort((a, b) => extractStudentSchedule(a).startTime.localeCompare(extractStudentSchedule(b).startTime));
+            return (
+              <div className="p-5 rounded-3xl bg-gradient-to-r from-amber-900 to-emerald-950 text-white shadow-lg space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      Today ({todayKey})
+                    </span>
+                    <h2 className="font-serif text-lg font-bold">
+                      Today&apos;s Scheduled Classes ({todays.length})
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAvailModalOpen(true)}
+                      className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold"
+                    >
+                      Edit Availability
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCancelModalOpen(true)}
+                      className="px-3 py-1.5 rounded-xl bg-amber-400 text-emerald-950 hover:bg-amber-300 text-xs font-bold"
+                    >
+                      Leave / Cancel Class
+                    </button>
+                  </div>
+                </div>
+                {todays.length === 0 ? (
+                  <p className="text-xs text-amber-100/80">No active student classes scheduled for {todayKey}.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    {todays.map((st) => {
+                      const sch = extractStudentSchedule(st);
+                      return (
+                        <div key={st.id} className="p-3 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-between gap-2">
+                          <div>
+                            <p className="font-bold">{st.fullName}</p>
+                            <p className="text-[11px] text-amber-200">{format24hTo12h(sch.startTime)} ({sch.durationMinutes}m)</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setReportModalStudent(st)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-400 text-emerald-950 font-bold text-[11px]"
+                          >
+                            Mark Sabaq
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-5">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-emerald-900 pb-3">
               <div className="flex items-center gap-2">
@@ -404,7 +724,7 @@ export default function TeacherPortalPage() {
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         {/* Daily Report Button */}
                         <button
                           onClick={() => {
@@ -416,6 +736,25 @@ export default function TeacherPortalPage() {
                           <span>روزانہ سبق درج کریں</span>
                         </button>
 
+                        {/* Exam Assessment Button */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExamModalStudent(student);
+                            setExamForm({
+                              type: "Qaida test",
+                              date: new Date().toISOString().slice(0, 10),
+                              score: "90/100",
+                              result: "Pass",
+                              examinerNotes: "",
+                            });
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                        >
+                          <Star className="w-3.5 h-3.5" />
+                          <span>Record Exam</span>
+                        </button>
+
                         <a
                           href={`https://wa.me/${String(student.whatsappNumber || "").replace(/\D/g, "")}`}
                           target="_blank"
@@ -425,6 +764,15 @@ export default function TeacherPortalPage() {
                           <MessageCircle className="w-3.5 h-3.5" />
                           <span>WhatsApp</span>
                         </a>
+
+                        <button
+                          type="button"
+                          onClick={() => setMsgModalStudent(student)}
+                          className="px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Parent Portal Chat</span>
+                        </button>
 
                         {student.meetingLink && (
                           <a
@@ -745,6 +1093,17 @@ export default function TeacherPortalPage() {
                 </div>
 
                 <div>
+                  <label className="font-semibold block mb-1">Daily Micro-Homework Task (Parent marks Done)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Practice Surah Al-Fatiha Ayah 1-7 twice before Maghrib"
+                    value={reportForm.homeworkTask}
+                    onChange={(e) => setReportForm({ ...reportForm, homeworkTask: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+
+                <div>
                   <label className="font-semibold block mb-1">استاد کے ریمارکس اور دعا (Teacher Feedback)</label>
                   <textarea
                     rows={2}
@@ -776,6 +1135,310 @@ export default function TeacherPortalPage() {
           </div>
         </div>
       )}
+
+      {/* Exam Assessment Modal */}
+      {examModalStudent && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-emerald-900 pb-2">
+              <h3 className="font-serif text-lg font-bold text-gray-900 dark:text-white">
+                Record Exam — {examModalStudent.fullName}
+              </h3>
+              <button type="button" onClick={() => setExamModalStudent(null)} aria-label="Close" title="Close">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveExam} className="space-y-3">
+              <div>
+                <label className="font-bold block mb-1">Exam Type</label>
+                <select
+                  value={examForm.type}
+                  onChange={(e) => setExamForm({ ...examForm, type: e.target.value as ExamType })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                >
+                  {EXAM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={examForm.date}
+                    onChange={(e) => setExamForm({ ...examForm, date: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Score / Grade *</label>
+                  <input
+                    type="text"
+                    required
+                    value={examForm.score}
+                    onChange={(e) => setExamForm({ ...examForm, score: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Result</label>
+                <select
+                  value={examForm.result}
+                  onChange={(e) => setExamForm({ ...examForm, result: e.target.value as any })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                >
+                  <option value="Pass">Pass</option>
+                  <option value="Needs work">Needs work</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Examiner Notes</label>
+                <textarea
+                  rows={2}
+                  value={examForm.examinerNotes}
+                  onChange={(e) => setExamForm({ ...examForm, examinerNotes: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setExamModalStudent(null)} className="px-4 py-2 rounded-xl border font-bold">Cancel</button>
+                <button type="submit" disabled={savingExam} className="px-5 py-2 rounded-xl bg-blue-700 text-white font-bold">
+                  {savingExam ? "Saving..." : "Save Exam"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Weekly Availability Editor Modal */}
+      {availModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 shadow-2xl max-w-lg w-full p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-emerald-900 pb-2">
+              <h3 className="font-serif text-lg font-bold text-gray-900 dark:text-white">
+                Edit My Weekly Availability
+              </h3>
+              <button type="button" onClick={() => setAvailModalOpen(false)} aria-label="Close" title="Close">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAvailability} className="space-y-3">
+              <div>
+                <label className="font-bold block mb-1">My Timezone</label>
+                <select
+                  value={availTimezone}
+                  onChange={(e) => setAvailTimezone(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                >
+                  {COMMON_TIMEZONES.map((tz) => <option key={tz.value} value={tz.value}>{tz.label}</option>)}
+                </select>
+              </div>
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {availSlots.map((slot, idx) => (
+                  <div key={idx} className="grid grid-cols-4 gap-2">
+                    <select
+                      value={slot.day}
+                      onChange={(e) => {
+                        const next = [...availSlots];
+                        next[idx] = { ...slot, day: e.target.value };
+                        setAvailSlots(next);
+                      }}
+                      className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {WEEKDAY_KEYS.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <select
+                      value={slot.startTime}
+                      onChange={(e) => {
+                        const next = [...availSlots];
+                        next[idx] = { ...slot, startTime: e.target.value };
+                        setAvailSlots(next);
+                      }}
+                      className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {TEACHER_TIME_SLOTS.map((ts) => <option key={ts.value} value={ts.value}>{ts.label}</option>)}
+                    </select>
+                    <select
+                      value={slot.endTime}
+                      onChange={(e) => {
+                        const next = [...availSlots];
+                        next[idx] = { ...slot, endTime: e.target.value };
+                        setAvailSlots(next);
+                      }}
+                      className="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                    >
+                      {TEACHER_TIME_SLOTS.map((ts) => <option key={ts.value} value={ts.value}>{ts.label}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setAvailSlots(availSlots.filter((_, i) => i !== idx))}
+                      className="px-2 py-1 rounded-lg border border-rose-200 text-rose-600 font-bold"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setAvailSlots([...availSlots, { day: "Mon", startTime: "16:00", endTime: "21:00" }])}
+                className="px-3 py-1.5 rounded-lg border border-emerald-700 text-emerald-800 dark:text-emerald-300 font-bold"
+              >
+                + Add Time Slot
+              </button>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setAvailModalOpen(false)} className="px-4 py-2 rounded-xl border font-bold">Cancel</button>
+                <button type="submit" disabled={savingAvail} className="px-5 py-2 rounded-xl bg-emerald-900 text-white font-bold">
+                  {savingAvail ? "Saving..." : "Save Availability"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Teacher Leave / Cancel Class Modal */}
+      {cancelModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-emerald-900 pb-2">
+              <h3 className="font-serif text-lg font-bold text-gray-900 dark:text-white">
+                Leave / Cancel Class Request
+              </h3>
+              <button type="button" onClick={() => setCancelModalOpen(false)} aria-label="Close" title="Close">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitCancelOrLeave} className="space-y-3">
+              <div>
+                <label className="font-bold block mb-1">Request Type</label>
+                <select
+                  value={cancelForm.type}
+                  onChange={(e) => setCancelForm({ ...cancelForm, type: e.target.value as any })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                >
+                  <option value="cancel_class">Cancel Specific Student Class (Grants Makeup Credit)</option>
+                  <option value="leave">Full Day Teacher Leave</option>
+                </select>
+              </div>
+              {cancelForm.type === "cancel_class" && (
+                <div>
+                  <label className="font-bold block mb-1">Student</label>
+                  <select
+                    required
+                    value={cancelForm.studentId}
+                    onChange={(e) => setCancelForm({ ...cancelForm, studentId: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  >
+                    <option value="">-- Choose Student --</option>
+                    {students.map((st) => <option key={st.id} value={st.id}>{st.fullName}</option>)}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="font-bold block mb-1">Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={cancelForm.date}
+                  onChange={(e) => setCancelForm({ ...cancelForm, date: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Reason *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={cancelForm.reason}
+                  onChange={(e) => setCancelForm({ ...cancelForm, reason: e.target.value })}
+                  placeholder="Provide reason for cancellation or leave..."
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setCancelModalOpen(false)} className="px-4 py-2 rounded-xl border font-bold">Cancel</button>
+                <button type="submit" disabled={savingCancel} className="px-5 py-2 rounded-xl bg-amber-800 text-white font-bold">
+                  {savingCancel ? "Submitting..." : "Submit"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Safe Parent <-> Teacher Portal Messaging Modal */}
+      {msgModalStudent && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 shadow-2xl max-w-lg w-full p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-emerald-900 pb-2">
+              <div>
+                <h3 className="font-serif text-base font-bold text-gray-900 dark:text-white">
+                  Parent Chat — {msgModalStudent.fullName}
+                </h3>
+                <p className="text-[10px] text-gray-500">Logged &amp; visible to Academy Administration (Safeguarding policy)</p>
+              </div>
+              <button type="button" onClick={() => setMsgModalStudent(null)} aria-label="Close">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {portalMessages.filter((m) => m.studentId === msgModalStudent.id).length === 0 ? (
+                <p className="py-6 text-center text-gray-500">No messages exchanged with parent yet.</p>
+              ) : (
+                portalMessages
+                  .filter((m) => m.studentId === msgModalStudent.id)
+                  .map((pm) => (
+                    <div
+                      key={pm.id}
+                      className={`p-3 rounded-xl border ${
+                        pm.senderRole === "teacher"
+                          ? "bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 ml-4"
+                          : "bg-gray-50 dark:bg-[#081d16] border-gray-200 dark:border-emerald-900 mr-4"
+                      }`}
+                    >
+                      <div className="flex justify-between font-bold text-[10px]">
+                        <span>{pm.senderName} ({pm.senderRole})</span>
+                        <span className="text-gray-400">{pm.createdAt?.slice(0, 10)}</span>
+                      </div>
+                      <p className="mt-1 text-gray-800 dark:text-gray-200">{pm.message}</p>
+                    </div>
+                  ))
+              )}
+            </div>
+            <form onSubmit={handleSendParentMessage} className="flex gap-2 pt-2 border-t border-gray-100 dark:border-emerald-900">
+              <input
+                type="text"
+                value={msgText}
+                onChange={(e) => setMsgText(e.target.value)}
+                disabled={isDemoSession || isAdminPreview}
+                placeholder={isDemoSession ? "Read-only demo mode" : "Send note to parent..."}
+                className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+              />
+              <button
+                type="submit"
+                disabled={sendingMsg || isDemoSession || isAdminPreview || !msgText.trim()}
+                className="px-4 py-2 rounded-xl bg-brand-deep text-white font-bold disabled:opacity-50"
+              >
+                {sendingMsg ? "..." : "Send"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal (Forced on First Login or User Triggered) */}
+      <PortalChangePasswordModal
+        open={mustForcePasswordChange || changePassOpen}
+        forced={mustForcePasswordChange}
+        role="teacher"
+        onClose={() => setChangePassOpen(false)}
+        onSuccess={async () => {
+          setChangePassOpen(false);
+          await checkAuth();
+        }}
+      />
     </div>
   );
 }

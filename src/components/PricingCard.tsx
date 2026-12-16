@@ -50,6 +50,9 @@ export const PricingCard: React.FC<PricingCardProps> = ({ plan, currency }) => {
         <p className="text-[11px] text-gray-500 mt-1">
           {plan.classesPerWeek} {t("classes/week", "کلاسز فی ہفتہ")} • {plan.durationMinutes} {t("mins/session", "منٹ فی کلاس")}
         </p>
+        <p className="text-[11px] font-bold text-brand-emerald mt-1">
+          {currencyMeta.symbol}{(Number(fee || 0) / Math.max(1, (Number(plan.classesPerWeek) || 3) * 4)).toFixed(2)}/{t("class", "کلاس")} • {t("No hidden fees", "کوئی پوشیدہ فیس نہیں")}
+        </p>
       </div>
 
       {/* Features List */}

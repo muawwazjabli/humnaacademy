@@ -29,6 +29,12 @@ import {
   ExternalLink,
   CheckCheck,
   Loader2,
+  ClipboardCheck,
+  CalendarDays,
+  Receipt,
+  Award,
+  FileBarChart,
+  BellRing,
 } from "lucide-react";
 import { useAdmin } from "./AdminContext";
 import { NightVisionToggle } from "@/components/NightVisionToggle";
@@ -42,8 +48,15 @@ interface NavItem {
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard", permission: "dashboard", icon: LayoutDashboard },
+  { href: "/admin/today", label: "Today's Desk", permission: "dashboard", icon: CalendarClock },
+  { href: "/admin/setup-checklist", label: "Template Checklist", permission: "dashboard", icon: ClipboardCheck },
   { href: "/admin/trial-requests", label: "Trial Requests", permission: "trialRequests", icon: CalendarClock },
   { href: "/admin/students", label: "Students", permission: "students", icon: GraduationCap },
+  { href: "/admin/schedule", label: "Schedule & Makeups", permission: "students", icon: CalendarDays },
+  { href: "/admin/fees", label: "Fee Ledger", permission: "students", icon: Receipt },
+  { href: "/admin/exams", label: "Exams", permission: "students", icon: Award },
+  { href: "/admin/reports", label: "Parent Reports", permission: "students", icon: FileBarChart },
+  { href: "/admin/reminders", label: "Reminders", permission: "students", icon: BellRing },
   { href: "/admin/teachers", label: "Teachers", permission: "teachers", icon: Users },
   { href: "/admin/courses", label: "Courses", permission: "courses", icon: BookOpen },
   { href: "/admin/pricing", label: "Pricing Plans", permission: "pricing", icon: DollarSign },
@@ -162,6 +175,7 @@ export const AdminShell = ({
             onClick={() => setCollapsed(!collapsed)}
             className="hidden lg:flex p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10"
             title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -169,6 +183,8 @@ export const AdminShell = ({
           <button
             onClick={() => setMobileOpen(false)}
             className="lg:hidden p-1.5 rounded-lg text-white/70 hover:text-white"
+            title="Close Menu"
+            aria-label="Close Menu"
           >
             <X className="w-5 h-5" />
           </button>
@@ -229,6 +245,7 @@ export const AdminShell = ({
               onClick={() => setMobileOpen(true)}
               className="lg:hidden p-2 rounded-xl border border-gray-200 dark:border-emerald-800 text-gray-700 dark:text-gray-200"
               aria-label="Open menu"
+              title="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -289,6 +306,7 @@ export const AdminShell = ({
                 onClick={() => setNotifOpen(!notifOpen)}
                 className="relative p-2 rounded-xl border border-gray-200 dark:border-emerald-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-emerald-950/40"
                 aria-label="Notifications"
+                title="Notifications"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (

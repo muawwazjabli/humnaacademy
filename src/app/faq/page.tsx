@@ -68,23 +68,11 @@ export default function FAQPage() {
             key={faq.id}
             className="bg-white rounded-2xl border border-brand-border/80 p-6 shadow-sm hover:border-brand-emerald/40 transition-all space-y-3"
           >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <HelpCircle className="w-5 h-5 text-brand-gold shrink-0 mt-0.5" />
-                <h3 className="font-serif font-bold text-base sm:text-lg text-gray-900 leading-snug">
-                  {t(faq.question, faq.questionUrdu || faq.question)}
-                </h3>
-              </div>
-
-              {faq.isPolicyConfirmed ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-brand-emerald text-[10px] font-bold shrink-0 border border-emerald-100">
-                  Confirmed Policy
-                </span>
-              ) : (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-bold shrink-0 border border-amber-200">
-                  Awaiting Academy Confirmation
-                </span>
-              )}
+            <div className="flex items-start gap-3">
+              <HelpCircle className="w-5 h-5 text-brand-gold shrink-0 mt-0.5" />
+              <h3 className="font-serif font-bold text-base sm:text-lg text-gray-900 leading-snug">
+                {t(faq.question, faq.questionUrdu || faq.question)}
+              </h3>
             </div>
 
             <p className="text-xs sm:text-sm text-gray-600 leading-relaxed pl-8">

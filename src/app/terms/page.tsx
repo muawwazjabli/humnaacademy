@@ -1,17 +1,27 @@
 import React from "react";
 import Link from "next/link";
-import { FileText, ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import { Metadata } from "next";
+import { fetchPublicSiteBundle } from "@/lib/public-data";
+import { DEFAULT_WEBSITE_CONTENT } from "@/lib/default-content";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Terms and Conditions | Humna Academy",
+  title: "Terms and Conditions",
   description:
-    "Terms and conditions, attendance policies, and code of conduct for online classes at Humna Academy.",
+    "Terms and conditions, refund guarantee, absence/makeup class rules, and online code of conduct.",
 };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const bundle = await fetchPublicSiteBundle();
+  const policies = bundle.websiteContent.policies || DEFAULT_WEBSITE_CONTENT.policies!;
+  const content =
+    policies.termsPolicyMarkdown || DEFAULT_WEBSITE_CONTENT.policies!.termsPolicyMarkdown;
+
   return (
-    <div className="py-12 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+    <div className="py-12 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
       <div>
         <Link
           href="/"
@@ -22,56 +32,21 @@ export default function TermsPage() {
         </Link>
       </div>
 
-      <div className="space-y-3">
-        <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100 inline-block">
-          Academic Guidelines
+      <div className="space-y-3 border-b border-gray-200 dark:border-emerald-900 pb-6">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-emerald bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+          <FileText className="w-3.5 h-3.5" />
+          Academic &amp; Billing Guidelines
         </span>
-        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-gray-900 tracking-tight">
-          Terms & Conditions
+        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-gray-900 dark:text-white tracking-tight">
+          Terms &amp; Conditions
         </h1>
         <p className="text-xs text-gray-500">
-          Last Updated: October 2026 • Humna Academy Online Quran Academy
+          Last Updated: {policies.lastUpdated || "December 2026"} • {bundle.settings.academyName}
         </p>
       </div>
 
-      <div className="prose prose-emerald max-w-none text-gray-700 text-sm sm:text-base space-y-6">
-        <section className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-3">
-          <h2 className="font-serif font-bold text-xl text-gray-900">
-            1. Free Trial Class Conditions
-          </h2>
-          <p className="leading-relaxed text-xs sm:text-sm">
-            Humna Academy offers one free 30-minute evaluation trial class per student. The trial incurs no financial fee and carries no obligation to enroll. Following the trial, parents and students decide whether to confirm ongoing monthly enrollment.
-          </p>
-        </section>
-
-        <section className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-3">
-          <h2 className="font-serif font-bold text-xl text-gray-900">
-            2. Class Attendance & Rescheduling
-          </h2>
-          <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm">
-            <li><strong>Punctuality:</strong> Students are requested to join the online lesson at least 2 minutes prior to scheduled start time.</li>
-            <li><strong>Advance Notice for Rescheduling:</strong> If a student cannot attend a scheduled class, notification must be sent to the academy coordinator or teacher at least 6 hours in advance.</li>
-            <li><strong>Makeup Classes:</strong> Rescheduled classes are arranged based on instructor availability within the same billing month.</li>
-          </ul>
-        </section>
-
-        <section className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-3">
-          <h2 className="font-serif font-bold text-xl text-gray-900">
-            3. Tuition & Billing
-          </h2>
-          <p className="leading-relaxed text-xs sm:text-sm">
-            Tuition is payable on a monthly advance basis upon schedule confirmation. If a student discontinues with advance notice within their first enrolled week, unconsumed lesson hours can be reviewed for credit or refund.
-          </p>
-        </section>
-
-        <section className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-3">
-          <h2 className="font-serif font-bold text-xl text-gray-900">
-            4. Code of Conduct & Respect
-          </h2>
-          <p className="leading-relaxed text-xs sm:text-sm">
-            Quranic learning is a sacred endeavor. All interactions between students, parents, and instructors must adhere to Islamic manners (Adab), dignity, and mutual respect. The academy reserves the right to terminate lessons in the event of persistent inappropriate conduct.
-          </p>
-        </section>
+      <div className="bg-white dark:bg-[#0b231b] p-6 sm:p-10 rounded-3xl border border-gray-200 dark:border-emerald-800 shadow-sm">
+        <MarkdownRenderer content={content} />
       </div>
     </div>
   );

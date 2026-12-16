@@ -26,9 +26,23 @@ import { TeacherCard } from "@/components/TeacherCard";
 import { PricingCard } from "@/components/PricingCard";
 import { HeroSlider } from "@/components/HeroSlider";
 import { TrustBadges } from "@/components/TrustBadges";
+import { CourseFinder } from "@/components/CourseFinder";
 import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { convertTimeBetweenTimezones } from "@/lib/schedule-utils";
+import { DEFAULT_WEBSITE_CONTENT } from "@/lib/default-content";
 import { useLanguage } from "@/components/LanguageContext";
 import { usePublicData } from "@/components/PublicDataContext";
+
+const SAMPLE_COUNTRY_ZONES = [
+  { country: "United Kingdom (London)", tz: "Europe/London" },
+  { country: "USA Eastern (New York)", tz: "America/New_York" },
+  { country: "USA Pacific (Los Angeles)", tz: "America/Los_Angeles" },
+  { country: "Canada (Toronto)", tz: "America/Toronto" },
+  { country: "UAE (Dubai)", tz: "Asia/Dubai" },
+  { country: "Saudi Arabia (Riyadh)", tz: "Asia/Riyadh" },
+  { country: "Australia (Sydney)", tz: "Australia/Sydney" },
+  { country: "Pakistan (Lahore / Karachi)", tz: "Asia/Karachi" },
+];
 
 export default function HomePage() {
   const { t, language } = useLanguage();
@@ -41,11 +55,13 @@ export default function HomePage() {
     gallery,
     websiteContent,
     settings,
+    liveCounts,
   } = usePublicData();
   const [selectedCurrency, setSelectedCurrency] = useState<SupportedCurrency>(
     (settings?.defaultCurrency as SupportedCurrency) || "USD"
   );
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [sampleBaseTime24, setSampleBaseTime24] = useState<string>("18:00");
 
   const categories = [
     "All",
@@ -172,14 +188,39 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="space-y-16 sm:space-y-20 pb-20">
-      {/* ===================== TOP HERO BANNER SLIDER ===================== */}
-      <section className="pt-2 sm:pt-4">
+    <div className="space-y-14 sm:space-y-18 pb-20">
+      {/* ===================== ABOVE-THE-FOLD HTML H1 & QUICK CTA ===================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4">
+          <div className="space-y-1.5 max-w-3xl">
+            <h1 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-brand-deep dark:text-white leading-tight">
+              {t(
+                `${settings?.academyName || "Humna Academy"} — Learn Quran Online 1-on-1 with Tajweed & Caring Teachers`,
+                `${settings?.academyName || "حُمنہ اکیڈمی"} — مستند اساتذہ کے ساتھ ون ٹو ون آن لائن قرآن و تجوید کی تعلیم`
+              )}
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-600 dark:text-emerald-200/80">
+              {t(
+                "Structured Noorani Qaida, Nazra, Tajweed, Hifz, Tafseer & Islamic Studies classes tailored to your family's local timezone.",
+                "بچوں اور بڑوں کے لیے نورانی قاعدہ، ناظرہ، تجوید، حفظ، تفسیر اور دینیات کی آن لائن کلاسز۔"
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              href="/book-trial"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs sm:text-sm font-bold shadow-md whitespace-nowrap"
+            >
+              <Calendar className="w-4 h-4 text-brand-gold" />
+              <span>{t("Book Free Trial Class", "مفت ٹرائل کلاس بک کریں")}</span>
+            </Link>
+          </div>
+        </div>
         <HeroSlider />
       </section>
 
       {/* ===================== HERO SECTION ===================== */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#123F32] via-[#10382C] to-[#0A261E] text-white pt-16 pb-24 lg:pt-24 lg:pb-32">
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#123F32] via-[#10382C] to-[#0A261E] text-white pt-14 pb-20 lg:pt-20 lg:pb-28">
         {/* Subtle Islamic Stars Background Pattern */}
         <div className="absolute inset-0 bg-islamic-stars opacity-40 pointer-events-none" />
         
@@ -200,7 +241,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-[1.15]">
+              <h2 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.15]">
                 {t(
                   websiteContent.hero?.headingEn || "Learn Quran Online with",
                   websiteContent.hero?.headingUr || "آن لائن قرآن مجید سیکھیں"
@@ -208,7 +249,7 @@ export default function HomePage() {
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-gold via-brand-goldLight to-brand-gold">
                   {settings?.academyName || "Humna Academy"}
                 </span>
-              </h1>
+              </h2>
 
               <p className="text-base sm:text-lg text-brand-cream/85 max-w-2xl leading-relaxed mx-auto lg:mx-0">
                 {t(
@@ -219,27 +260,58 @@ export default function HomePage() {
                 )}
               </p>
 
-              {/* Benefit Highlights */}
-              <div className="grid grid-cols-3 gap-3 pt-2 pb-2 text-left">
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm">
-                  <span className="block text-brand-gold font-bold text-lg leading-tight">1-on-1</span>
-                  <span className="text-[11px] sm:text-xs text-brand-cream/80">
-                    {t("Personalized Focus", "مکمل انفرادی توجہ")}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm">
-                  <span className="block text-brand-gold font-bold text-lg leading-tight">Flexible</span>
-                  <span className="text-[11px] sm:text-xs text-brand-cream/80">
-                    {t("Your Time Zone", "آپ کے وقت کے مطابق")}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm">
-                  <span className="block text-brand-gold font-bold text-lg leading-tight">Free Trial</span>
-                  <span className="text-[11px] sm:text-xs text-brand-cream/80">
-                    {t("Zero Commitment", "بغیر کسی پیشگی فیس")}
-                  </span>
-                </div>
-              </div>
+              {/* Editable Statistics & Live Firestore Highlights */}
+              {(() => {
+                const visibleStats = (websiteContent.statistics || []).filter(
+                  (s) => s.enabled !== false
+                );
+                if (visibleStats.length === 0) return null;
+                const hasSample = visibleStats.some((s) => s.isSample);
+                return (
+                  <div className="space-y-2 pt-2 pb-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-left">
+                      {visibleStats.slice(0, 6).map((stat, idx) => {
+                        let resolvedVal = stat.value;
+                        if (stat.source === "firestore_courses") {
+                          resolvedVal = String(liveCounts?.coursesCount ?? courses.length);
+                        } else if (stat.source === "firestore_students") {
+                          resolvedVal = String(liveCounts?.studentsCount ?? 0);
+                        } else if (stat.source === "firestore_teachers") {
+                          resolvedVal = String(liveCounts?.teachersCount ?? teachers.length);
+                        }
+                        return (
+                          <div
+                            key={stat.id || idx}
+                            className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="block text-brand-gold font-bold text-lg leading-tight">
+                                {resolvedVal}
+                              </span>
+                              {stat.isSample && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 font-semibold">
+                                  Sample
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] sm:text-xs text-brand-cream/80 block mt-0.5">
+                              {t(stat.labelEn, stat.labelUr)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {hasSample && (
+                      <p className="text-[10px] text-amber-200/80 text-center lg:text-left">
+                        {t(
+                          "Sample figures shown — replace with your real numbers in Admin > Content & Settings",
+                          "نمونہ اعداد و شمار — ایڈمن سیٹنگز سے اپنے حقیقی اعداد درج کریں"
+                        )}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start pt-3">
@@ -439,6 +511,9 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ===================== 3-QUESTION COURSE FINDER ===================== */}
+      <CourseFinder />
+
       {/* ===================== COURSE CATEGORIES ===================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
@@ -549,15 +624,15 @@ export default function HomePage() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-            {t("Certified Faculty", "اساتذہ کرام")}
+            {t("Our Teachers", "ہمارے اساتذہ کرام")}
           </span>
           <h2 className="font-serif text-3xl sm:text-4xl font-bold text-gray-900">
-            {t("Dedicated Male & Female Quran Instructors", "باصلاحیت و تجربہ کار اساتذہ")}
+            {t("Our Quran & Islamic Studies Teachers", "ہمارے قرآن و اسلامیات کے اساتذہ")}
           </h2>
           <p className="text-sm text-gray-600">
             {t(
-              "Humna Academy adheres to honest transparency: profiles shown are placeholders illustrating the qualifications, backgrounds, and criteria required of all instructors on our roster.",
-              "حُمنہ اکیڈمی میں اساتذہ کا انتخاب سخت معیار اور تجوید کے امتحان کے بعد کیا جاتا ہے۔"
+              "Dedicated male and female instructors teaching one-to-one classes tailored to children, sisters, and adult learners.",
+              "حُمنہ اکیڈمی میں بچوں، خواتین اور مرد حضرات کے لیے مستند اور تجربہ کار اساتذہ کرام تدریس کے فرائض سرانجام دیتے ہیں۔"
             )}
           </p>
         </div>
@@ -573,7 +648,7 @@ export default function HomePage() {
             href="/teachers"
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-emerald hover:underline"
           >
-            <span>{t("Learn about teacher selection & vetting policies →", "اساتذہ کے انتخاب کی پالیسی دیکھیں ←")}</span>
+            <span>{t("View All Teachers & Selection Standards →", "تمام اساتذہ اور انتخاب کا معیار دیکھیں ←")}</span>
           </Link>
         </div>
       </section>
@@ -679,7 +754,7 @@ export default function HomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-bold uppercase tracking-wider text-brand-gold bg-brand-cream px-3 py-1 rounded-full border border-brand-gold/30">
-                {t("Verified Parent & Student Feedback", "طلباء اور والدین کی آراء")}
+                {t("Parent & Student Feedback", "طلباء اور والدین کی آراء")}
               </span>
               <h2 className="font-serif text-3xl sm:text-4xl font-bold text-gray-900">
                 {t("Voices from Our Global Families", "دنیا بھر کے والدین اور طلباء کے تاثرات")}
@@ -691,9 +766,16 @@ export default function HomePage() {
                   key={item.id}
                   className="p-6 rounded-2xl bg-brand-creamLight border border-brand-border/80 space-y-4 flex flex-col justify-between"
                 >
-                  <p className="text-sm text-gray-700 leading-relaxed italic">
-                    &quot;{item.text}&quot;
-                  </p>
+                  <div className="space-y-2">
+                    {item.isSample && (
+                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                        {t("Sample Review", "نمونہ رائے")}
+                      </span>
+                    )}
+                    <p className="text-sm text-gray-700 leading-relaxed italic">
+                      &quot;{item.text}&quot;
+                    </p>
+                  </div>
                   <div className="flex items-center gap-3 pt-2 border-t border-brand-border/50">
                     {item.profileImage ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -717,6 +799,46 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+            {(websiteContent.videoTestimonialUrl || settings.googleReviewsUrl || gallery.length > 0) && (
+              <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                {websiteContent.videoTestimonialUrl ? (
+                  <div className="aspect-video rounded-2xl overflow-hidden border border-brand-border shadow-sm">
+                    <iframe
+                      src={websiteContent.videoTestimonialUrl}
+                      title="Parent Video Testimonial"
+                      className="w-full h-full"
+                      allowFullScreen
+                    />
+                  </div>
+                ) : (
+                  <div className="p-6 rounded-2xl bg-brand-creamLight border border-brand-border/80 text-xs space-y-2">
+                    <span className="font-bold text-brand-emerald uppercase text-[10px]">Certificate &amp; Gallery Showcase</span>
+                    <h3 className="font-serif text-lg font-bold text-gray-900">Student Certificates &amp; Milestones</h3>
+                    <p className="text-gray-600">Browse Qaida completion, Nazra fluency, and Hifz certificates shared with parent permission in our Gallery.</p>
+                    <Link href="/gallery" className="inline-flex items-center gap-1 font-bold text-brand-emerald hover:underline">
+                      View Certificate Gallery →
+                    </Link>
+                  </div>
+                )}
+                <div className="p-6 rounded-2xl bg-emerald-950 text-white space-y-3">
+                  <span className="px-2.5 py-0.5 rounded bg-brand-gold text-brand-deep text-[10px] font-extrabold uppercase">Honest Verification</span>
+                  <h3 className="font-serif text-lg font-bold">Verified Family Reviews &amp; Safeguarding</h3>
+                  <p className="text-xs text-emerald-100/80">
+                    Every sample review on template launch is labeled clearly. Real academies connect their verified Google Business Reviews and child safeguarding commitment.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {settings.googleReviewsUrl && (
+                      <a href={settings.googleReviewsUrl} target="_blank" rel="noopener noreferrer" className="px-3.5 py-2 rounded-xl bg-brand-gold text-brand-deep font-bold text-xs">
+                        Read Google Reviews ↗
+                      </a>
+                    )}
+                    <Link href="/safeguarding" className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs">
+                      Child Safeguarding Policy
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="max-w-4xl mx-auto px-4 text-center space-y-4">
@@ -724,19 +846,14 @@ export default function HomePage() {
               {t("Parent & Student Feedback", "طلباء اور والدین کی آراء")}
             </span>
             <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900">
-              {t("Awaiting Verified Parent & Student Reviews", "تصدیق شدہ تاثرات و آراء")}
+              {t("Parent & Student Reviews", "والدین اور طلباء کے تاثرات")}
             </h2>
             <p className="text-xs sm:text-sm text-gray-600 leading-relaxed max-w-xl mx-auto">
               {t(
-                "Humna Academy strictly refrains from publishing fabricated testimonials or artificial ratings. As enrolled families complete evaluation cycles, genuine verified parent and student feedback will be published here with explicit permission.",
-                "حُمنہ اکیڈمی کسی قسم کے من گھڑت یا جعلی ریویوز شائع کرنے سے مکمل پرہیز کرتی ہے۔ کورسز مکمل کرنے والے طلباء اور والدین کے اصل تاثرات یہاں جلد پیش کیے جائیں گے۔"
+                "Only genuine parent and student testimonials published through the academy dashboard appear in this section.",
+                "صرف اکیڈمی کے حقیقی والدین اور طلباء کے تصدیق شدہ تاثرات اس حصے میں شائع کیے جاتے ہیں۔"
               )}
             </p>
-            <div className="pt-2">
-              <span className="text-xs text-brand-emerald font-semibold">
-                {t("Currently Enrolled? Share your feedback with our academic coordinator.", "کیا آپ زیرِ تعلیم ہیں؟ اپنے تاثرات واٹس ایپ پر شیئر کریں۔")}
-              </span>
-            </div>
           </div>
         )}
       </section>
@@ -767,20 +884,9 @@ export default function HomePage() {
               <div className="flex items-start gap-3">
                 <HelpCircle className="w-5 h-5 text-brand-gold shrink-0 mt-0.5" />
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-serif font-bold text-base text-gray-900">
-                      {t(faq.question, faq.questionUrdu || faq.question)}
-                    </h3>
-                    {faq.isPolicyConfirmed ? (
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-50 text-brand-emerald font-semibold">
-                        Confirmed Policy
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">
-                        Subject to Academy Confirmation
-                      </span>
-                    )}
-                  </div>
+                  <h3 className="font-serif font-bold text-base text-gray-900">
+                    {t(faq.question, faq.questionUrdu || faq.question)}
+                  </h3>
                   <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
                     {t(faq.answer, faq.answerUrdu || faq.answer)}
                   </p>
@@ -798,6 +904,203 @@ export default function HomePage() {
             <span>{t("Browse All Frequently Asked Questions →", "تمام سوالات و جوابات دیکھیں ←")}</span>
           </Link>
         </div>
+      </section>
+
+      {/* ===================== INTRO VIDEO SECTION ===================== */}
+      {(() => {
+        const vid = websiteContent.introVideo || DEFAULT_WEBSITE_CONTENT.introVideo!;
+        if (!vid.enabled) return null;
+        return (
+          <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-brand-border/70 dark:border-emerald-800 p-6 sm:p-10 shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+              <div className="space-y-3">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950 text-brand-emerald dark:text-brand-gold text-xs font-bold border border-emerald-200 dark:border-emerald-800">
+                  {vid.isSamplePlaceholder || !vid.videoUrl
+                    ? "Sample Placeholder — Add your intro video in Admin > Content & Settings"
+                    : t("Inside Our Classroom", "آن لائن کلاس کا تعارف")}
+                </span>
+                <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
+                  {t(vid.titleEn, vid.titleUr, vid.titleAr)}
+                </h2>
+                <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+                  {vid.subtitleEn}
+                </p>
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <Link
+                    href="/book-trial"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-deep text-white text-xs font-bold"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-brand-gold" />
+                    <span>{t("Book Free Trial", "مفت ٹرائل لیں")}</span>
+                  </Link>
+                  <Link
+                    href="/safeguarding"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-brand-emerald dark:text-brand-gold"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>{t("Child Safety & Safeguarding", "بچوں کی حفاظت کی پالیسی")}</span>
+                  </Link>
+                </div>
+              </div>
+              <div className="aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-[#071912] border border-brand-gold/30 flex items-center justify-center p-6 text-center text-white">
+                {vid.videoUrl ? (
+                  <iframe
+                    src={vid.videoUrl}
+                    title={vid.titleEn}
+                    className="w-full h-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <div className="space-y-3 max-w-sm">
+                    <div className="w-14 h-14 rounded-full bg-brand-gold/20 border border-brand-gold/50 flex items-center justify-center mx-auto text-brand-gold text-xl">
+                      ▶
+                    </div>
+                    <p className="font-serif font-bold text-base">
+                      {t("Add Your Intro Video", "اپنی تعارفی ویڈیو شامل کریں")}
+                    </p>
+                    <p className="text-xs text-emerald-100/75">
+                      Paste a YouTube embed URL in Admin → Content &amp; Settings → Intro Video to show parents how your 1-on-1 live classes work.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* ===================== CLASS TIMINGS BY COUNTRY ===================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-brand-cream/40 dark:bg-[#091f17] rounded-3xl border border-brand-border/70 dark:border-emerald-800 p-6 sm:p-10 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-gold">
+                {t("Global Timezone Converter", "عالمی اوقات کار")}
+              </span>
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mt-1">
+                {t("Example Class Timings by Country", "مختلف ممالک کے مطابق کلاس کے اوقات")}
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <label className="font-bold text-gray-700 dark:text-emerald-200">Pick Academy Slot (PKT):</label>
+              <select
+                value={sampleBaseTime24}
+                onChange={(e) => setSampleBaseTime24(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-bold"
+              >
+                {["08:00", "12:00", "16:00", "18:00", "20:00", "22:00"].map((slot) => (
+                  <option key={slot} value={slot}>
+                    {convertTimeBetweenTimezones(slot, "Asia/Karachi", "Asia/Karachi")} PKT
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {SAMPLE_COUNTRY_ZONES.map((z) => (
+              <div
+                key={z.tz}
+                className="p-4 rounded-2xl bg-white dark:bg-[#0b231b] border border-gray-200/80 dark:border-emerald-800/70 flex items-center justify-between gap-2 text-xs"
+              >
+                <div>
+                  <p className="font-bold text-gray-900 dark:text-white">{z.country}</p>
+                  <p className="text-[11px] text-gray-400">{z.tz}</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-brand-emerald dark:text-brand-gold font-bold shrink-0" dir="ltr">
+                  {convertTimeBetweenTimezones(sampleBaseTime24, "Asia/Karachi", z.tz)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ===================== PAYMENT METHODS & FREE RESOURCES ===================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+        {/* Payment Methods */}
+        <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 p-6 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-6">
+          <div className="space-y-1 text-center lg:text-left">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-gold">
+              {t("Safe Global Payments", "محفوظ ادائیگی کے طریقے")}
+            </span>
+            <h2 className="font-serif text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
+              {t("Accepted Tuition Payment Methods", "ماہانہ فیس ادائیگی کے طریقے")}
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              No setup fees • Cancel anytime • 7-day 100% money-back satisfaction guarantee
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {[
+              { name: "Stripe / Visa & Mastercard", badge: "💳" },
+              { name: "Wise International", badge: "🌍" },
+              { name: "PayPal", badge: "🅿️" },
+              { name: "Bank Transfer / IBAN", badge: "🏦" },
+              { name: "JazzCash / EasyPaisa", badge: "📱" },
+            ].map((pm) => (
+              <span
+                key={pm.name}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-emerald-950/50 border border-gray-200 dark:border-emerald-800 text-xs font-bold text-gray-800 dark:text-emerald-100"
+              >
+                <span>{pm.badge}</span>
+                <span>{pm.name}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Free Resources */}
+        {(() => {
+          const resources = (websiteContent.freeResources || DEFAULT_WEBSITE_CONTENT.freeResources || []).filter(
+            (r) => r.enabled !== false
+          );
+          if (resources.length === 0) return null;
+          return (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-gold">
+                    {t("Free Learning Downloads", "مفت تعلیمی وسائل")}
+                  </span>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mt-1">
+                    {t("Free Quran & Qaida Resources", "مفت قاعدہ، دعائیں اور تجوید گائیڈز")}
+                  </h2>
+                </div>
+                <Link href="/gallery" className="text-xs font-bold text-brand-emerald dark:text-brand-gold hover:underline">
+                  {t("View Student Activity Gallery →", "اکیڈمی گیلری دیکھیں ←")}
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {resources.map((resItem) => (
+                  <div
+                    key={resItem.id}
+                    className="p-5 rounded-2xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 flex flex-col justify-between gap-4 shadow-sm"
+                  >
+                    <div className="space-y-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase">
+                        {resItem.category} • {resItem.fileType}
+                      </span>
+                      <h3 className="font-serif font-bold text-base text-gray-900 dark:text-white">
+                        {resItem.title}
+                      </h3>
+                      <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                        {resItem.description}
+                      </p>
+                    </div>
+                    <Link
+                      href={resItem.downloadUrl || "/book-trial"}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-emerald dark:text-brand-gold hover:underline"
+                    >
+                      <span>Open Resource →</span>
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* ===================== FINAL CTA ===================== */}
@@ -842,7 +1145,7 @@ export default function HomePage() {
             </div>
 
             <p className="text-xs text-brand-cream/60 pt-2">
-              Official WhatsApp: +92 301 7291844 • International Inquiries Welcome
+              Official WhatsApp: <span dir="ltr">{ACADEMY_CONFIG.phone}</span> • International Inquiries Welcome
             </p>
           </div>
         </div>

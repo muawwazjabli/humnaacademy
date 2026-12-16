@@ -6,7 +6,8 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { DEFAULT_WEBSITE_CONTENT, DEFAULT_WEBSITE_SETTINGS } from "@/lib/default-content";
-import { Language, WebsiteContentData, WebsiteSettingsData } from "@/types";
+import { Language, ThemePreset, WebsiteContentData, WebsiteSettingsData } from "@/types";
+import { SocialPostGenerator } from "@/components/SocialPostGenerator";
 
 export default function AdminWebsiteSettingsPage() {
   const { showToast, can } = useAdmin();
@@ -365,6 +366,421 @@ export default function AdminWebsiteSettingsPage() {
                   ))}
                 </div>
               </div>
+
+              {/* Homepage Statistics & Trust Badges Editor */}
+              <div className="bg-white dark:bg-[#0b231b] p-6 rounded-2xl border border-gray-200 dark:border-emerald-900/50 space-y-5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h3 className="font-serif font-bold text-lg">Homepage Statistics & Trust Figures</h3>
+                    <p className="text-[11px] text-gray-500">
+                      Control visible stats on the homepage. Toggle hidden or mark promotional placeholders as Sample until replaced with real metrics.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setContent({
+                        ...content,
+                        statistics: [
+                          ...(content.statistics || []),
+                          {
+                            id: `stat-${Date.now()}`,
+                            labelEn: "New Metric",
+                            labelUr: "نیا شماریات",
+                            value: "0",
+                            enabled: true,
+                            isSample: true,
+                            source: "manual",
+                          },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-deep text-white font-semibold"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Statistic</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {(content.statistics || []).map((st, idx) => (
+                    <div
+                      key={st.id || idx}
+                      className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 grid grid-cols-1 md:grid-cols-6 gap-3 items-end"
+                    >
+                      <div className="md:col-span-2">
+                        <label className="text-[11px] font-semibold block mb-1">Label (EN)</label>
+                        <input
+                          type="text"
+                          value={st.labelEn}
+                          onChange={(e) => {
+                            const next = [...content.statistics];
+                            next[idx] = { ...next[idx], labelEn: e.target.value };
+                            setContent({ ...content, statistics: next });
+                          }}
+                          className="w-full px-3 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold block mb-1">Source</label>
+                        <select
+                          value={st.source || "manual"}
+                          onChange={(e) => {
+                            const next = [...content.statistics];
+                            next[idx] = { ...next[idx], source: e.target.value as any };
+                            setContent({ ...content, statistics: next });
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                        >
+                          <option value="manual">Manual Text</option>
+                          <option value="firestore_courses">Live Firestore Courses</option>
+                          <option value="firestore_students">Live Firestore Students</option>
+                          <option value="firestore_teachers">Live Firestore Teachers</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold block mb-1">Manual Value</label>
+                        <input
+                          type="text"
+                          disabled={st.source && st.source !== "manual"}
+                          value={st.value}
+                          onChange={(e) => {
+                            const next = [...content.statistics];
+                            next[idx] = { ...next[idx], value: e.target.value };
+                            setContent({ ...content, statistics: next });
+                          }}
+                          className="w-full px-3 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] disabled:opacity-50"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5 text-[11px]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={st.enabled !== false}
+                            onChange={(e) => {
+                              const next = [...content.statistics];
+                              next[idx] = { ...next[idx], enabled: e.target.checked };
+                              setContent({ ...content, statistics: next });
+                            }}
+                          />
+                          <span>Show on Homepage</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-amber-700 dark:text-amber-300 font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(st.isSample)}
+                            onChange={(e) => {
+                              const next = [...content.statistics];
+                              next[idx] = { ...next[idx], isSample: e.target.checked };
+                              setContent({ ...content, statistics: next });
+                            }}
+                          />
+                          <span>Sample Label</span>
+                        </label>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setContent({
+                              ...content,
+                              statistics: content.statistics.filter((_, i) => i !== idx),
+                            })
+                          }
+                          aria-label="Delete statistic"
+                          title="Delete statistic"
+                          className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Trust Banner Toggle */}
+                {content.trustBadges && (
+                  <div className="pt-4 border-t border-gray-100 dark:border-emerald-900 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h4 className="font-bold text-sm">Promotional Trust & Rating Banner</h4>
+                        <p className="text-[11px] text-gray-500">
+                          Hidden by default for template honesty (contains &quot;4.9/5&quot;, &quot;200+ Families&quot;, &quot;100% Satisfaction Guarantee&quot;). Enable only when verified or keep Sample Notice visible.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(content.trustBadges.enabled)}
+                            onChange={(e) =>
+                              setContent({
+                                ...content,
+                                trustBadges: {
+                                  ...content.trustBadges!,
+                                  enabled: e.target.checked,
+                                },
+                              })
+                            }
+                          />
+                          <span>Show Trust Banner</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 font-semibold cursor-pointer text-amber-700 dark:text-amber-300">
+                          <input
+                            type="checkbox"
+                            checked={content.trustBadges.showSampleLabel !== false}
+                            onChange={(e) =>
+                              setContent({
+                                ...content,
+                                trustBadges: {
+                                  ...content.trustBadges!,
+                                  showSampleLabel: e.target.checked,
+                                },
+                              })
+                            }
+                          />
+                          <span>Show &quot;Sample figures&quot; Label</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Intro Video Editor */}
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h4 className="font-bold text-sm">Homepage Intro Video Section</h4>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={content.introVideo?.enabled !== false}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            introVideo: {
+                              ...(content.introVideo || {
+                                enabled: true,
+                                titleEn: "How Our 1-on-1 Online Quran Classes Work",
+                                titleUr: "ہماری آن لائن ون ٹو ون قرآن کلاسز کیسے کام کرتی ہیں",
+                                subtitleEn: "A walkthrough of our live online classroom.",
+                                videoUrl: "",
+                                isSamplePlaceholder: true,
+                              }),
+                              enabled: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      <span>Show on Homepage</span>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="font-semibold block mb-1">Video Section Heading (EN)</label>
+                      <input
+                        type="text"
+                        value={content.introVideo?.titleEn || ""}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            introVideo: {
+                              ...(content.introVideo || {
+                                enabled: true,
+                                titleEn: "",
+                                titleUr: "",
+                                subtitleEn: "",
+                                videoUrl: "",
+                                isSamplePlaceholder: true,
+                              }),
+                              titleEn: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Embed Video URL (YouTube / Vimeo / MP4)</label>
+                      <input
+                        type="url"
+                        placeholder="https://www.youtube.com/embed/..."
+                        value={content.introVideo?.videoUrl || ""}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            introVideo: {
+                              ...(content.introVideo || {
+                                enabled: true,
+                                titleEn: "How Our 1-on-1 Online Quran Classes Work",
+                                titleUr: "ہماری آن لائن ون ٹو ون قرآن کلاسز",
+                                subtitleEn: "",
+                                videoUrl: "",
+                                isSamplePlaceholder: false,
+                              }),
+                              videoUrl: e.target.value,
+                              isSamplePlaceholder: !e.target.value.trim(),
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Free Resources Manager */}
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-sm">Free Resources (Qaida PDFs, Duas &amp; Guides)</h4>
+                      <p className="text-[11px] text-gray-500">Displayed in the Free Resources section on Homepage.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setContent({
+                          ...content,
+                          freeResources: [
+                            ...(content.freeResources || []),
+                            {
+                              id: `res-${Date.now()}`,
+                              title: "New Learning Resource",
+                              category: "Qaida / Tajweed",
+                              description: "Helpful printable study guide.",
+                              downloadUrl: "/portal/student",
+                              fileType: "PDF",
+                              enabled: true,
+                            },
+                          ],
+                        })
+                      }
+                      className="px-3 py-1 rounded-lg bg-brand-deep text-white text-xs font-bold"
+                    >
+                      + Add Resource
+                    </button>
+                  </div>
+                  {(content.freeResources || []).map((resItem, rIdx) => (
+                    <div key={resItem.id || rIdx} className="p-3 rounded-xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                      <input
+                        type="text"
+                        value={resItem.title}
+                        onChange={(e) => {
+                          const next = [...(content.freeResources || [])];
+                          next[rIdx] = { ...resItem, title: e.target.value };
+                          setContent({ ...content, freeResources: next });
+                        }}
+                        placeholder="Title"
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800"
+                      />
+                      <input
+                        type="text"
+                        value={resItem.category}
+                        onChange={(e) => {
+                          const next = [...(content.freeResources || [])];
+                          next[rIdx] = { ...resItem, category: e.target.value };
+                          setContent({ ...content, freeResources: next });
+                        }}
+                        placeholder="Category"
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800"
+                      />
+                      <input
+                        type="text"
+                        value={resItem.downloadUrl}
+                        onChange={(e) => {
+                          const next = [...(content.freeResources || [])];
+                          next[rIdx] = { ...resItem, downloadUrl: e.target.value };
+                          setContent({ ...content, freeResources: next });
+                        }}
+                        placeholder="Download URL or /path"
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-emerald-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setContent({
+                            ...content,
+                            freeResources: (content.freeResources || []).filter((_, i) => i !== rIdx),
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 font-bold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Academy Policies Markdown Editor */}
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 space-y-3 text-xs">
+                  <h4 className="font-bold text-sm">Legal &amp; Safeguarding Policies (Markdown Editable)</h4>
+                  <p className="text-[11px] text-gray-500">
+                    Controls /privacy-policy, /terms, and /safeguarding pages. Edit refund amounts, retention rules, and governing law here.
+                  </p>
+                  <div>
+                    <label className="font-semibold block mb-1">Privacy Policy Markdown</label>
+                    <textarea
+                      rows={5}
+                      value={content.policies?.privacyPolicyMarkdown || ""}
+                      onChange={(e) =>
+                        setContent({
+                          ...content,
+                          policies: {
+                            ...(content.policies || {
+                              privacyPolicyMarkdown: "",
+                              termsPolicyMarkdown: "",
+                              safeguardingPolicyMarkdown: "",
+                            }),
+                            privacyPolicyMarkdown: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Terms &amp; Refund/Makeup Policy Markdown</label>
+                    <textarea
+                      rows={5}
+                      value={content.policies?.termsPolicyMarkdown || ""}
+                      onChange={(e) =>
+                        setContent({
+                          ...content,
+                          policies: {
+                            ...(content.policies || {
+                              privacyPolicyMarkdown: "",
+                              termsPolicyMarkdown: "",
+                              safeguardingPolicyMarkdown: "",
+                            }),
+                            termsPolicyMarkdown: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Child Safeguarding Policy Markdown</label>
+                    <textarea
+                      rows={5}
+                      value={content.policies?.safeguardingPolicyMarkdown || ""}
+                      onChange={(e) =>
+                        setContent({
+                          ...content,
+                          policies: {
+                            ...(content.policies || {
+                              privacyPolicyMarkdown: "",
+                              termsPolicyMarkdown: "",
+                              safeguardingPolicyMarkdown: "",
+                            }),
+                            safeguardingPolicyMarkdown: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -651,6 +1067,18 @@ export default function AdminWebsiteSettingsPage() {
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <label className="font-semibold block mb-1">
+                    Deployed Website URL (SITE_URL — used for Sitemap, Robots.txt, Certificates & SEO)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://humnaacademy.vercel.app"
+                    value={settings.siteUrl || ""}
+                    onChange={(e) => setSettings({ ...settings, siteUrl: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] font-mono"
+                  />
+                </div>
                 <div>
                   <label className="font-semibold block mb-1">Default Language</label>
                   <select
@@ -662,6 +1090,22 @@ export default function AdminWebsiteSettingsPage() {
                   >
                     <option value="en">English (LTR)</option>
                     <option value="ur">Urdu (RTL)</option>
+                    <option value="ar">Arabic (RTL)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Brand Color Theme Preset (1-Click)</label>
+                  <select
+                    value={settings.themePreset || "emerald-gold"}
+                    onChange={(e) =>
+                      setSettings({ ...settings, themePreset: e.target.value as ThemePreset })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  >
+                    <option value="emerald-gold">Emerald &amp; Gold (Default)</option>
+                    <option value="royal-navy">Royal Navy &amp; Gold</option>
+                    <option value="warm-burgundy">Warm Burgundy &amp; Cream</option>
+                    <option value="olive-sand">Olive &amp; Warm Sand</option>
                   </select>
                 </div>
                 <div>
@@ -709,6 +1153,69 @@ export default function AdminWebsiteSettingsPage() {
                   className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                 />
               </div>
+
+              {/* Seasonal Banner & Trust Links */}
+              <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs uppercase text-amber-900 dark:text-amber-300">
+                    Seasonal Campaign Banner &amp; Verified Trust Links
+                  </span>
+                  <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.seasonalBanner?.enabled)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          seasonalBanner: {
+                            enabled: e.target.checked,
+                            badge: settings.seasonalBanner?.badge || "Ramadan / Summer",
+                            text: settings.seasonalBanner?.text || "Enroll now & save 10% for siblings!",
+                          },
+                        })
+                      }
+                    />
+                    Show Seasonal Banner
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Banner Text (e.g. Ramadan Special Intensive Seats Open)"
+                    value={settings.seasonalBanner?.text || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        seasonalBanner: {
+                          enabled: Boolean(settings.seasonalBanner?.enabled),
+                          badge: settings.seasonalBanner?.badge || "",
+                          text: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  />
+                  <input
+                    type="url"
+                    placeholder="Google Reviews Profile URL (Optional)"
+                    value={settings.googleReviewsUrl || ""}
+                    onChange={(e) => setSettings({ ...settings, googleReviewsUrl: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  />
+                </div>
+                <input
+                  type="url"
+                  placeholder="YouTube Video Testimonial Embed URL (Optional)"
+                  value={content.videoTestimonialUrl || ""}
+                  onChange={(e) => setContent({ ...content, videoTestimonialUrl: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                />
+              </div>
+
+              <SocialPostGenerator
+                academyName={settings.academyName}
+                whatsappPhone={settings.phoneDisplay}
+              />
 
               <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 flex items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
