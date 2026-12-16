@@ -49,6 +49,14 @@ function cleanSocialField(val: unknown): string {
   return typeof val === "string" ? val.trim() : "";
 }
 
+function stripPublicAuditFields<T extends Record<string, any>>(doc: T): T {
+  const clone = { ...doc };
+  delete clone.updatedBy;
+  delete clone.createdBy;
+  delete clone.draftNotice;
+  return clone;
+}
+
 /** Maintains a lightweight public counter doc so public pages don't read 300 student PII docs. */
 export async function syncPublicCounters(authToken?: string): Promise<void> {
   try {
@@ -138,41 +146,41 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       getDocument<WebsiteSettingsData>("settings", "general", token),
     ]);
 
-    const rawCourses = coursesRes.docs.map((d) => d.data);
+    const rawCourses = coursesRes.docs.map((d) => stripPublicAuditFields(d.data));
     const courses =
       rawCourses.length > 0
         ? sortByOrder(rawCourses.filter((c) => isPublishedPublic(c)))
         : defaultPublishedCourses;
 
     // Draft teachers must NEVER appear on public pages; strip private teacher fields & gated photos
-    const rawTeachers = teachersRes.docs.map((d) => sanitizePublicTeacher({ ...d.data, id: d.id }));
+    const rawTeachers = teachersRes.docs.map((d) => stripPublicAuditFields(sanitizePublicTeacher({ ...d.data, id: d.id })));
     const publishedTeachers = sortByOrder(rawTeachers.filter((t) => isPublishedPublic(t)));
     const teachers = rawTeachers.length > 0 ? publishedTeachers : defaultPublishedTeachers;
 
-    const rawPricing = pricingRes.docs.map((d) => d.data);
+    const rawPricing = pricingRes.docs.map((d) => stripPublicAuditFields(d.data));
     const pricingPlans =
       rawPricing.length > 0
         ? sortByOrder(rawPricing.filter((p) => isPublishedPublic(p)))
         : defaultPublishedPricing;
 
-    const rawBlogs = blogsRes.docs.map((d) => d.data);
+    const rawBlogs = blogsRes.docs.map((d) => stripPublicAuditFields(d.data));
     const blogs =
       rawBlogs.length > 0
         ? rawBlogs.filter((b) => isPublishedPublic(b))
         : defaultPublishedBlogs;
 
-    const rawFaqs = faqsRes.docs.map((d) => d.data);
+    const rawFaqs = faqsRes.docs.map((d) => stripPublicAuditFields(d.data));
     const faqs =
       rawFaqs.length > 0
         ? sortByOrder(rawFaqs.filter((f) => isPublishedPublic(f)))
         : defaultPublishedFaqs;
 
     const testimonials = testimonialsRes.docs
-      .map((d) => d.data)
+      .map((d) => stripPublicAuditFields(d.data))
       .filter((t) => isPublishedPublic(t) && t.approvalStatus === "approved");
 
     const gallery = sortByOrder(
-      galleryRes.docs.map((d) => d.data).filter((g) => isPublishedPublic(g))
+      galleryRes.docs.map((d) => stripPublicAuditFields(d.data)).filter((g) => isPublishedPublic(g))
     );
 
     let studentsCount = Number(countersRes.doc?.data?.studentsCount ?? -1);
@@ -195,7 +203,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
     }
 
     const websiteContent: WebsiteContentData = contentRes.doc
-      ? {
+      ? stripPublicAuditFields({
           ...DEFAULT_WEBSITE_CONTENT,
           ...contentRes.doc.data,
           hero: { ...DEFAULT_WEBSITE_CONTENT.hero, ...(contentRes.doc.data.hero || {}) },
@@ -213,7 +221,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
             ...DEFAULT_WEBSITE_CONTENT.policies!,
             ...(contentRes.doc.data.policies || {}),
           },
-        }
+        })
       : DEFAULT_WEBSITE_CONTENT;
 
     const rawSettings = settingsRes.doc?.data;
@@ -228,7 +236,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
     };
 
     const settings: WebsiteSettingsData = rawSettings
-      ? {
+      ? stripPublicAuditFields({
           ...DEFAULT_WEBSITE_SETTINGS,
           ...rawSettings,
           siteUrl:
@@ -236,7 +244,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
               ? DEFAULT_WEBSITE_SETTINGS.siteUrl
               : rawSettings.siteUrl.trim().replace(/\/+$/, ""),
           social: mergedSocial,
-        }
+        })
       : DEFAULT_WEBSITE_SETTINGS;
 
     return {
