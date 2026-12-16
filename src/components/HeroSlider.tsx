@@ -117,10 +117,10 @@ export const HeroSlider: React.FC = () => {
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-brand-gold/30 bg-black/90">
-        {/* Aspect Ratio Container for 3168 x 1344 widescreen banners */}
+      <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-brand-gold/30 bg-[#0d3528]">
+        {/* Exact 21:10 aspect ratio matching 1600x760 banners — zero cropping on mobile or desktop */}
         <div
-          className="relative w-full aspect-[16/8] sm:aspect-[21/9] min-h-[220px] sm:min-h-[340px] md:min-h-[420px] lg:min-h-[480px] overflow-hidden select-none"
+          className="relative w-full aspect-[21/10] overflow-hidden select-none bg-[#0d3528]"
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -131,19 +131,19 @@ export const HeroSlider: React.FC = () => {
               <div
                 key={slide.id}
                 className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                  isActive ? "opacity-100 z-10 scale-100" : "opacity-0 z-0 pointer-events-none scale-[1.02]"
-                } transition-transform duration-1000`}
+                  isActive ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+                }`}
               >
                 <Image
                   src={slide.image}
                   alt={language === "ur" ? slide.altUr : slide.altEn}
                   fill
                   priority={index === 0}
-                  className="object-cover object-center w-full h-full"
+                  className="object-contain object-center w-full h-full"
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 95vw, 1280px"
                 />
-                {/* Subtle gradient vignette at bottom to enhance contrast */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none" />
+                {/* Minimal bottom vignette for slide indicator contrast */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
               </div>
             );
           })}
@@ -152,22 +152,22 @@ export const HeroSlider: React.FC = () => {
           <button
             onClick={prevSlide}
             aria-label="Previous Slide"
-            className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
+            className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
           >
-            <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+            <ChevronLeft className="w-4 h-4 sm:w-6 sm:h-6" />
           </button>
 
           {/* Next Arrow Button */}
           <button
             onClick={nextSlide}
             aria-label="Next Slide"
-            className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
+            className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
           >
-            <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+            <ChevronRight className="w-4 h-4 sm:w-6 sm:h-6" />
           </button>
 
           {/* Slide Indicator Dots & Counter */}
-          <div className="absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-3 bg-black/50 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/15">
+          <div className="absolute bottom-2 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-3 bg-black/50 backdrop-blur-md px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-white/15">
             {SLIDES.map((slide, index) => {
               const active = index === current;
               return (

@@ -454,14 +454,14 @@ export const TrialBookingForm: React.FC = () => {
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">
                 {t("Who is this class for? *", "یہ کلاس کس کے لیے ہے؟ *")}
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => {
                     setAgeGroupSelection("child");
                     setFormData({ ...formData, ageGroup: "child" });
                   }}
-                  className={`p-3.5 rounded-2xl text-xs font-bold border transition-all text-left flex items-center justify-between ${
+                  className={`min-h-[44px] p-3.5 rounded-2xl text-xs font-bold border transition-all text-left flex items-center justify-between ${
                     ageGroupSelection === "child"
                       ? "bg-brand-deep text-white border-brand-deep shadow-md"
                       : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900"
@@ -479,7 +479,7 @@ export const TrialBookingForm: React.FC = () => {
                     setAgeGroupSelection("adult");
                     setFormData({ ...formData, ageGroup: "adult" });
                   }}
-                  className={`p-3.5 rounded-2xl text-xs font-bold border transition-all text-left flex items-center justify-between ${
+                  className={`min-h-[44px] p-3.5 rounded-2xl text-xs font-bold border transition-all text-left flex items-center justify-between ${
                     ageGroupSelection === "adult"
                       ? "bg-brand-deep text-white border-brand-deep shadow-md"
                       : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900"
@@ -503,7 +503,7 @@ export const TrialBookingForm: React.FC = () => {
                 required
                 value={formData.preferredCourse}
                 onChange={(e) => setFormData({ ...formData, preferredCourse: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
               >
                 <option value="">-- Choose a Quran or Islamic Studies Course --</option>
                 {courses.map((c) => (
@@ -529,7 +529,7 @@ export const TrialBookingForm: React.FC = () => {
                     readingLevel: e.target.value as TrialBookingPayload["readingLevel"],
                   })
                 }
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
               >
                 <option value="Complete Beginner">Complete Beginner (Cannot recognize Arabic letters)</option>
                 <option value="Can read letters">Can recognize individual letters (Needs Qaida practice)</option>
@@ -546,7 +546,7 @@ export const TrialBookingForm: React.FC = () => {
               <select
                 value={formData.preferredLanguage}
                 onChange={(e) => setFormData({ ...formData, preferredLanguage: e.target.value })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
               >
                 {TEACHING_LANGUAGES.map((lang) => (
                   <option key={lang} value={lang}>
@@ -560,7 +560,7 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="button"
                 onClick={nextStep}
-                className="px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md"
+                className="min-h-[44px] px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md"
               >
                 <span>{t("Continue to Date & Time Slot", "اگلا مرحلہ: تاریخ اور وقت")}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -588,7 +588,7 @@ export const TrialBookingForm: React.FC = () => {
               <select
                 value={formData.timeZone}
                 onChange={(e) => setFormData({ ...formData, timeZone: e.target.value, trialTime: "" })}
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
               >
                 {timezoneOptions.map((tz) => (
                   <option key={tz.value} value={tz.value}>
@@ -614,7 +614,7 @@ export const TrialBookingForm: React.FC = () => {
                   min={new Date().toISOString().slice(0, 10)}
                   value={formData.trialDate || ""}
                   onChange={(e) => setFormData({ ...formData, trialDate: e.target.value, trialTime: "" })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                 />
                 {fieldErrors.trialDate && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.trialDate}</p>}
               </div>
@@ -626,7 +626,7 @@ export const TrialBookingForm: React.FC = () => {
                   required
                   value={formData.trialTime || ""}
                   onChange={(e) => setFormData({ ...formData, trialTime: e.target.value, preferredTime: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                 >
                   <option value="">-- Select Time Slot --</option>
                   {availableSlots.map((slot) => (
@@ -651,7 +651,7 @@ export const TrialBookingForm: React.FC = () => {
                       type="button"
                       key={day}
                       onClick={() => handleDayToggle(day)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all inline-flex items-center justify-center ${
                         selected
                           ? "bg-brand-emerald text-white border-brand-emerald shadow-sm"
                           : "bg-gray-50 dark:bg-[#081d16] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-emerald-900"
@@ -679,7 +679,7 @@ export const TrialBookingForm: React.FC = () => {
                     preferredTeacher: e.target.value as TrialBookingPayload["preferredTeacher"],
                   })
                 }
-                className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
               >
                 <option value="no_preference">No Preference (Best available tutor)</option>
                 <option value="female">Female Teacher (For sisters & young children)</option>
@@ -687,11 +687,11 @@ export const TrialBookingForm: React.FC = () => {
               </select>
             </div>
 
-            <div className="pt-4 flex items-center justify-between">
+            <div className="pt-4 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={prevStep}
-                className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{t("Back", "پیچھے")}</span>
@@ -699,7 +699,7 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="button"
                 onClick={nextStep}
-                className="px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md"
+                className="min-h-[44px] px-6 py-3 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md"
               >
                 <span>{t("Continue to Contact Details", "اگلا مرحلہ: رابطہ")}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -728,7 +728,7 @@ export const TrialBookingForm: React.FC = () => {
                   placeholder="e.g. Abdullah / Fatima"
                   value={formData.fullName}
                   onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                 />
                 {fieldErrors.fullName && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.fullName}</p>}
               </div>
@@ -743,7 +743,7 @@ export const TrialBookingForm: React.FC = () => {
                     placeholder="e.g. Mr. Ahmed"
                     value={formData.parentName}
                     onChange={(e) => setFormData({ ...formData, parentName: e.target.value })}
-                    className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                    className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                   />
                 </div>
               )}
@@ -761,7 +761,7 @@ export const TrialBookingForm: React.FC = () => {
                   placeholder="e.g. +44 7123 456789"
                   value={formData.whatsappNumber}
                   onChange={(e) => setFormData({ ...formData, whatsappNumber: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16] font-mono"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16] font-mono"
                 />
                 {fieldErrors.whatsappNumber && (
                   <p className="text-[11px] text-red-600 mt-1">{fieldErrors.whatsappNumber}</p>
@@ -776,7 +776,7 @@ export const TrialBookingForm: React.FC = () => {
                   required
                   value={formData.country}
                   onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                 >
                   <option value="">-- Select Country --</option>
                   {COUNTRIES_LIST.map((c) => (
@@ -797,7 +797,7 @@ export const TrialBookingForm: React.FC = () => {
                   placeholder="contact@example.com"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                 />
                 {fieldErrors.email && <p className="text-[11px] text-red-600 mt-1">{fieldErrors.email}</p>}
               </div>
@@ -810,7 +810,7 @@ export const TrialBookingForm: React.FC = () => {
                   placeholder="e.g. FAM-HUMNA10"
                   value={formData.referralCode || ""}
                   onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.trim() })}
-                  className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                  className="w-full min-h-[44px] px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
                 />
               </div>
             </div>
@@ -824,17 +824,17 @@ export const TrialBookingForm: React.FC = () => {
                 placeholder={t("Any specific requests or requirements...", "کوئی خاص ہدایت...")}
                 value={formData.additionalMessage}
                 onChange={(e) => setFormData({ ...formData, additionalMessage: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 text-base sm:text-sm bg-gray-50 dark:bg-[#081d16]"
               />
             </div>
 
             <div className="pt-2">
-              <label className="flex items-start gap-2.5 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
+              <label className="min-h-[44px] py-1 flex items-center gap-3 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={formData.consentAgreed}
                   onChange={(e) => setFormData({ ...formData, consentAgreed: e.target.checked })}
-                  className="rounded border-gray-300 text-brand-emerald focus:ring-brand-emerald mt-0.5"
+                  className="w-5 h-5 shrink-0 rounded border-gray-300 text-brand-emerald focus:ring-brand-emerald"
                 />
                 <span>
                   {t(
@@ -852,7 +852,7 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="button"
                 onClick={prevStep}
-                className="px-5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5"
+                className="min-h-[44px] px-5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{t("Back", "پیچھے")}</span>
@@ -861,7 +861,7 @@ export const TrialBookingForm: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 disabled:opacity-70"
+                className="min-h-[44px] flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-deep to-brand-emerald text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 disabled:opacity-70"
               >
                 {isSubmitting ? (
                   <span>{t("Scheduling Your Class...", "کلاس بک کی جا رہی ہے...")}</span>

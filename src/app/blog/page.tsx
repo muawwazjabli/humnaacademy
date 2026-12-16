@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Search, BookOpen, Clock, User, ArrowRight, AlertCircle, Sparkles } from "lucide-react";
+import { Search, BookOpen, Clock, User, ArrowRight, AlertCircle, Sparkles, ChevronRight } from "lucide-react";
 import { useLanguage } from "@/components/LanguageContext";
 import { usePublicData } from "@/components/PublicDataContext";
 
@@ -49,7 +49,7 @@ export default function BlogListingPage() {
       </div>
 
       {/* Search & Categories */}
-      <div className="bg-white rounded-2xl border border-brand-border/80 p-5 shadow-sm space-y-4">
+      <div className="bg-white rounded-2xl border border-brand-border/80 p-5 shadow-sm space-y-4 overflow-hidden">
         <div className="relative w-full">
           <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -57,27 +57,35 @@ export default function BlogListingPage() {
             placeholder={t("Search articles by topic, keyword, or tag...", "مضامین یا موضوع تلاش کریں...")}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-emerald/40"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-emerald/40"
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <span className="text-xs font-semibold text-gray-500 whitespace-nowrap mr-1">
-            {t("Category:", "کیٹیگری:")}
-          </span>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? "bg-brand-deep text-white shadow-sm"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="relative min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pr-10 scroll-smooth snap-x snap-mandatory scrollbar-none">
+            <span className="text-xs font-semibold text-gray-500 whitespace-nowrap mr-1 shrink-0">
+              {t("Category:", "کیٹیگری:")}
+            </span>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`snap-start shrink-0 min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                  selectedCategory === cat
+                    ? "bg-brand-deep text-white shadow-sm"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white via-white/85 to-transparent flex items-center justify-end pr-0.5 lg:hidden"
+          >
+            <ChevronRight className="w-4 h-4 text-gray-400" />
+          </div>
         </div>
       </div>
 

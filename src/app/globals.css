@@ -69,14 +69,17 @@
   color: #96742a;
 }
 
-/* Mobile Touch Target Standards */
+/* Mobile Touch Target Standards & Sticky Bottom Bar Scroll Offset */
 @media (max-width: 768px) {
+  html {
+    scroll-padding-bottom: 5.5rem;
+  }
   button, 
   a.inline-flex, 
   a.flex,
   input[type="submit"], 
   input[type="button"] {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 

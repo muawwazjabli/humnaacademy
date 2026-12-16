@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Search, Filter, BookOpen, Sparkles, Calendar, MessageCircle } from "lucide-react";
+import { Search, Filter, BookOpen, Sparkles, Calendar, MessageCircle, ChevronRight } from "lucide-react";
 import { CourseCard } from "@/components/CourseCard";
 import { buildWhatsAppLink } from "@/lib/constants";
 import { useLanguage } from "@/components/LanguageContext";
@@ -61,7 +61,7 @@ export default function CoursesPage() {
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="bg-white rounded-2xl border border-brand-border/80 p-5 shadow-sm space-y-4">
+      <div className="bg-white rounded-2xl border border-brand-border/80 p-5 shadow-sm space-y-4 overflow-hidden">
         <div className="flex flex-col md:flex-row items-center gap-4">
           {/* Search Input */}
           <div className="relative w-full md:flex-1">
@@ -71,7 +71,7 @@ export default function CoursesPage() {
               placeholder={t("Search courses by name or keyword...", "کورس کا نام یا موضوع تلاش کریں...")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-emerald/40 transition-all"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-emerald/40 transition-all"
             />
           </div>
 
@@ -83,7 +83,7 @@ export default function CoursesPage() {
             <select
               value={selectedLevel}
               onChange={(e) => setSelectedLevel(e.target.value)}
-              className="w-full md:w-auto px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-brand-emerald/40"
+              className="w-full md:w-auto px-3 py-2 rounded-xl border border-gray-200 text-base sm:text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-brand-emerald/40"
             >
               {levels.map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -94,24 +94,32 @@ export default function CoursesPage() {
           </div>
         </div>
 
-        {/* Category Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 scrollbar-none">
-          <span className="text-xs font-semibold text-gray-500 whitespace-nowrap mr-1">
-            {t("Category:", "شعبہ:")}
-          </span>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? "bg-brand-deep text-white shadow-sm"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+        {/* Category Pills with horizontal scroll affordance */}
+        <div className="relative min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-1 pr-10 scroll-smooth snap-x snap-mandatory scrollbar-none">
+            <span className="text-xs font-semibold text-gray-500 whitespace-nowrap mr-1 shrink-0">
+              {t("Category:", "شعبہ:")}
+            </span>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`snap-start shrink-0 min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                  selectedCategory === cat
+                    ? "bg-brand-deep text-white shadow-sm"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white via-white/85 to-transparent flex items-center justify-end pr-0.5 lg:hidden"
+          >
+            <ChevronRight className="w-4 h-4 text-gray-400" />
+          </div>
         </div>
       </div>
 
