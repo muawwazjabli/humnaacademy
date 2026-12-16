@@ -12,9 +12,9 @@ A modern, responsive, and production-ready web application for **Humna Academy**
 - **WhatsApp Link:** [https://wa.me/923017291844](https://wa.me/923017291844)
 - **Official Social Media Channels:**
   - Facebook: [https://www.facebook.com/humnaacademy/](https://www.facebook.com/humnaacademy/)
-  - YouTube: [https://www.youtube.com/@HAMNAACADEMY](https://www.youtube.com/@HAMNAACADEMY)
-  - TikTok: [https://www.tiktok.com/@hamnaacademy](https://www.tiktok.com/@hamnaacademy)
-  - Instagram: [https://www.instagram.com/acdemyhumna/](https://www.instagram.com/acdemyhumna/)
+  - YouTube: [https://www.youtube.com/@humnaacademy](https://www.youtube.com/@humnaacademy)
+  - TikTok: [https://www.tiktok.com/@humnaacademy](https://www.tiktok.com/@humnaacademy)
+  - Instagram: [https://www.instagram.com/humnaacademy/](https://www.instagram.com/humnaacademy/)
 
 > **Integrity & Transparency:** This application adheres strictly to honest representation. No fake reviews, artificial star ratings, or invented teacher credentials are used. Unverified data is explicitly marked as structured placeholders awaiting verified roster details from the academy.
 
@@ -64,7 +64,7 @@ A modern, responsive, and production-ready web application for **Humna Academy**
 ### Installation
 ```bash
 # Clone or navigate to the repository
-cd "j:\My Drive\hamna academy\website"
+cd humnaacademy
 
 # Install dependencies
 npm install
