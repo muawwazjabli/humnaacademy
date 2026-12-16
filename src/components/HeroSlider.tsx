@@ -148,26 +148,28 @@ export const HeroSlider: React.FC = () => {
             );
           })}
 
-          {/* Previous Arrow Button */}
+          {/* Previous Arrow Button (hidden on mobile where swipe + dots apply so zero banner text is covered) */}
           <button
             onClick={prevSlide}
             aria-label="Previous Slide"
-            className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
+            data-compact-btn="true"
+            className="hidden sm:flex absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
           >
-            <ChevronLeft className="w-4 h-4 sm:w-6 sm:h-6" />
+            <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
           {/* Next Arrow Button */}
           <button
             onClick={nextSlide}
             aria-label="Next Slide"
-            className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
+            data-compact-btn="true"
+            className="hidden sm:flex absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/45 hover:bg-brand-deep/80 text-white hover:text-brand-gold border border-white/20 hover:border-brand-gold/60 backdrop-blur-md items-center justify-center transition-all duration-200 shadow-lg hover:scale-110 active:scale-95"
           >
-            <ChevronRight className="w-4 h-4 sm:w-6 sm:h-6" />
+            <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
           {/* Slide Indicator Dots & Counter */}
-          <div className="absolute bottom-2 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-3 bg-black/50 backdrop-blur-md px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-white/15">
+          <div className="absolute bottom-1.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 sm:gap-3 bg-black/50 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-white/15">
             {SLIDES.map((slide, index) => {
               const active = index === current;
               return (
@@ -175,10 +177,11 @@ export const HeroSlider: React.FC = () => {
                   key={slide.id}
                   onClick={() => goToSlide(index)}
                   aria-label={`Go to slide ${index + 1}`}
+                  data-compact-btn="true"
                   className={`transition-all duration-300 rounded-full ${
                     active
-                      ? "w-7 sm:w-9 h-2 sm:h-2.5 bg-gradient-to-r from-brand-gold to-brand-goldLight shadow-sm shadow-brand-gold/50"
-                      : "w-2 sm:w-2.5 h-2 sm:h-2.5 bg-white/40 hover:bg-white/80"
+                      ? "w-5 sm:w-9 h-1.5 sm:h-2.5 bg-gradient-to-r from-brand-gold to-brand-goldLight shadow-sm shadow-brand-gold/50"
+                      : "w-1.5 sm:w-2.5 h-1.5 sm:h-2.5 bg-white/40 hover:bg-white/80"
                   }`}
                 />
               );

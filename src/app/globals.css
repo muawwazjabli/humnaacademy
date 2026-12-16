@@ -69,12 +69,23 @@
   color: #96742a;
 }
 
+/* Hide horizontal scrollbars while keeping touch swipe */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Mobile Touch Target Standards & Sticky Bottom Bar Scroll Offset */
 @media (max-width: 768px) {
   html {
     scroll-padding-bottom: 5.5rem;
   }
-  button, 
+  button:not([data-compact-btn]), 
   a.inline-flex, 
   a.flex,
   input[type="submit"], 
