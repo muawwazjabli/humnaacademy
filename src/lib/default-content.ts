@@ -19,23 +19,23 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
     slides: [
       {
         imageUrl: "/1.jpg",
-        altEn: "Humna Academy Online Quran Classes - Slide 1",
-        altUr: "حُمنہ اکیڈمی آن لائن قرآن کلاسز - سلائیڈ 1",
+        altEn: "Online Quran Classes with 1-on-1 Tajweed Tutors - Slide 1",
+        altUr: "آن لائن قرآن کلاسز اور تجوید کی تعلیم - سلائیڈ 1",
       },
       {
         imageUrl: "/2.jpg",
-        altEn: "Humna Academy Qualified Quran Teachers - Slide 2",
-        altUr: "حُمنہ اکیڈمی مستند اساتذہ کرام - سلائیڈ 2",
+        altEn: "Qualified Male & Female Quran Teachers - Slide 2",
+        altUr: "مستند مرد و خواتین اساتذہ کرام - سلائیڈ 2",
       },
       {
         imageUrl: "/3.jpg",
-        altEn: "Humna Academy Tajweed and Hifz Lessons - Slide 3",
-        altUr: "حُمنہ اکیڈمی تجوید اور حفظ قرآن - سلائیڈ 3",
+        altEn: "Structured Noorani Qaida, Nazra & Hifz Lessons - Slide 3",
+        altUr: "منظم قاعدہ، ناظرہ اور حفظ قرآن اسباق - سلائیڈ 3",
       },
       {
         imageUrl: "/4.jpg",
-        altEn: "Humna Academy Flexible International Timings - Slide 4",
-        altUr: "حُمنہ اکیڈمی لچکدار اوقات کار - سلائیڈ 4",
+        altEn: "Flexible International Timezone Scheduling - Slide 4",
+        altUr: "لچکدار بین الاقوامی اوقات کار - سلائیڈ 4",
       },
     ],
   },
@@ -53,9 +53,9 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
     headingEn: "Dedicated to Authentic Quranic Education Worldwide",
     headingUr: "دنیا بھر میں مستند قرآنی تعلیم کی فراہمی",
     introEn:
-      "Humna Academy is an online Quran and Islamic education platform dedicated to helping children and adults develop fluent Quran reading, authentic Tajweed, memorization (Hifz), and foundational Islamic understanding from home.",
+      "Our academy is an online Quran and Islamic education platform dedicated to helping children and adults develop fluent Quran reading, authentic Tajweed, memorization (Hifz), and foundational Islamic understanding from home.",
     introUr:
-      "حُمنہ اکیڈمی ایک آن لائن قرآن و اسلامی تعلیمی ادارہ ہے جو بچوں اور بڑوں کو گھر بیٹھے ناظرہ، تجوید، حفظ اور بنیادی دینی علوم سکھانے کے لیے وقف ہے۔",
+      "ہماری آن لائن قرآن اکیڈمی بچوں اور بڑوں کو گھر بیٹھے ناظرہ، تجوید، حفظ اور بنیادی دینی علوم سکھانے کے لیے وقف ہے۔",
     missionEn:
       "To connect Muslim families globally with attentive, qualified Quran educators in structured one-to-one online sessions.",
     missionUr:
@@ -79,8 +79,8 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
       id: "why-2",
       titleEn: "Flexible Global Scheduling",
       titleUr: "لچکدار اوقات کار",
-      descEn: "Classes aligned to PK, UK, US, Canada, Australia, and Gulf time zones.",
-      descUr: "پاکستان، برطانیہ، امریکہ، کینیڈا اور آسٹریلیا کے اوقات کے مطابق کلاسز۔",
+      descEn: "Classes adapted to families' local time zones across continents.",
+      descUr: "مختلف ممالک کے مقامی وقت کے مطابق آسان اور لچکدار کلاس اوقات۔",
       icon: "Clock",
       displayOrder: 2,
     },
@@ -113,17 +113,17 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
     },
     {
       step: 2,
-      titleEn: "Confirm Schedule with Academy",
+      titleEn: "Confirm Schedule with Coordinator",
       titleUr: "اکیڈمی سے شیڈول طے کریں",
-      descEn: "Our academic coordinator connects on WhatsApp to match a tutor and confirm your slot.",
-      descUr: "ہمارا کوآرڈینیٹر واٹس ایپ پر آپ سے رابطہ کر کے استاد اور وقت کی تصدیق کرے گا۔",
+      descEn: "Our academic coordinator connects with you to match a tutor and confirm your weekly slot.",
+      descUr: "ہمارا کوآرڈینیٹر آپ سے رابطہ کر کے استاد اور وقت کی تصدیق کرے گا۔",
     },
     {
       step: 3,
       titleEn: "Join Live Class & Begin",
       titleUr: "آن لائن کلاس شروع کریں",
-      descEn: "Meet your tutor online via Zoom, Skype, or Google Meet and start learning smoothly.",
-      descUr: "زوم یا اسکائپ کے ذریعے لائیو کلاس جوائن کریں اور سیکھنے کا آغاز کریں۔",
+      descEn: "Meet your tutor online via Zoom or Google Meet and start learning smoothly.",
+      descUr: "زوم یا گوگل میٹ کے ذریعے لائیو کلاس جوائن کریں اور سیکھنے کا آغاز کریں۔",
     },
   ],
   statistics: [
@@ -132,7 +132,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
       labelEn: "Structured Courses",
       labelUr: "مستند کورسز",
       labelAr: "دورات منهجية",
-      value: "13",
+      value: "0",
       enabled: true,
       isSample: false,
       source: "firestore_courses",
@@ -193,30 +193,6 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
     showSampleLabel: true,
     items: [
       {
-        id: "tb-guarantee",
-        titleEn: "100% Satisfaction Guarantee",
-        titleUr: "مکمل اطمینان کی ضمانت",
-        titleAr: "ضمان الرضا التام",
-        descEn: "Change your teacher anytime at zero cost if not satisfied",
-        descUr: "مطمئن نہ ہونے کی صورت میں بلا فیس استاد تبدیل کرنے کی سہولت",
-        descAr: "تغيير المعلم في أي وقت دون أي رسوم إضافية",
-        icon: "ShieldCheck",
-        enabled: true,
-        isSample: true,
-      },
-      {
-        id: "tb-rating",
-        titleEn: "4.9 / 5 Rating (200+ Families)",
-        titleUr: "4.9/5 ریٹنگ (200+ خاندان)",
-        titleAr: "تقييم 4.9 / 5 (أكثر من 200 أسرة)",
-        descEn: "Trusted by overseas Muslim parents across the UK, USA, CA & AU",
-        descUr: "برطانیہ، امریکہ اور کینیڈا کے مقیم مسلمانوں کا بااعتماد ادارہ",
-        descAr: "موثوق من أولياء الأمور في بريطانيا وأمريكا وكندا وأستراليا",
-        icon: "Star",
-        enabled: true,
-        isSample: true,
-      },
-      {
         id: "tb-faculty",
         titleEn: "Qualified Quran & Tajweed Teachers",
         titleUr: "مستند حفاظ و تجوید اساتذہ",
@@ -233,9 +209,9 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
         titleEn: "Flexible Makeup & Rescheduling",
         titleUr: "میک اپ کلاس اور ری شیڈولنگ",
         titleAr: "تعويض الحصص وإعادة الجدولة",
-        descEn: "Easily request class reschedule when traveling or unwell",
+        descEn: "Request class reschedule when traveling or unavailable",
         descUr: "سفر یا مجبوری کی صورت میں متبادل وقت پر کلاس کی سہولت",
-        descAr: "إمكانية طلب إعادة جدولة الحصة بسهولة عند السفر أو المرض",
+        descAr: "إمكانية طلب إعادة جدولة الحصة عند السفر أو الظروف الطارئة",
         icon: "RotateCcw",
         enabled: true,
         isSample: false,
@@ -243,20 +219,21 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
     ],
   },
   introVideo: {
-    enabled: true,
+    enabled: false,
     titleEn: "How Our 1-on-1 Online Quran Classes Work",
     titleUr: "ہماری آن لائن ون ٹو ون قرآن کلاسز کیسے کام کرتی ہیں",
     titleAr: "كيف تعمل حصص القرآن الفردية عبر الإنترنت",
     subtitleEn: "A walkthrough of the live classroom, interactive Tajweed screen, and daily Sabaq feedback.",
     videoUrl: "",
-    isSamplePlaceholder: true,
+    isSamplePlaceholder: false,
   },
   freeResources: [
     {
       id: "res-qaida",
       title: "Noorani Qaida Foundations (Printable Guide & Interactive Reader)",
       category: "Beginner Qaida",
-      description: "29 Arabic letters, Makharij starter chart, and Harakat practice — open directly in our interactive reader or download starter notes.",
+      description:
+        "29 Arabic letters, Makharij starter chart, and Harakat practice — open directly in our interactive reader or save starter notes.",
       downloadUrl: "/portal/student",
       fileType: "PDF",
       enabled: true,
@@ -265,7 +242,8 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
       id: "res-duas",
       title: "30 Essential Daily Masnoon Duas Checklist",
       category: "Daily Duas",
-      description: "Bilingual Arabic & English supplications for waking up, eating, entering the masjid, studying, and sleeping.",
+      description:
+        "Bilingual Arabic & English supplications for waking up, eating, entering the masjid, studying, and sleeping.",
       downloadUrl: "/courses/daily-duas",
       fileType: "PDF",
       enabled: true,
@@ -274,62 +252,75 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentData = {
       id: "res-tajweed",
       title: "Makharij & Nun Sakinah Quick Reference Sheet",
       category: "Tajweed",
-      description: "Summary of throat, tongue, and lip articulation points plus Izhar, Idgham, Iqlab, and Ikhfa.",
+      description:
+        "Summary of throat, tongue, and lip articulation points plus Izhar, Idgham, Iqlab, and Ikhfa.",
       downloadUrl: "/courses/tajweed-ul-quran",
       fileType: "PDF",
       enabled: true,
     },
   ],
   policies: {
-    lastUpdated: "December 2026",
+    lastUpdated: "Template Draft — Review & Update Before Publishing",
     privacyPolicyMarkdown: `## 1. Information We Collect
-We collect only the student, parent/guardian, and scheduling data strictly required to provide online Quran and Islamic education:
+> **[Template Placeholder — Review & customize this policy before going live.]**
+
+We collect only the student, parent/guardian, and scheduling data strictly needed to coordinate online Quran classes:
 - Student and parent names, age group, preferred course, and time zone.
-- Contact channels (WhatsApp number and optional email address) for class links, attendance reminders, and monthly parent reports.
-- Academic progress logs (Sabaq, Sabqi, Manzil diary entries, attendance history, and exam evaluations).
+- Official contact details (WhatsApp number and optional email) for class links and monthly progress reports.
+- Academic progress logs (Sabaq, Sabqi, Manzil entries, attendance history, and exam evaluations).
 
 ## 2. Cookies & Session Security
-We use strictly necessary HTTP-only authentication cookies for the Student, Teacher, and Admin portals, plus lightweight browser preferences (` + "`localStorage`" + `) for selected language (English, Urdu, Arabic) and dark/light theme. We do not use third-party advertising cookies.
+We use strictly necessary HTTP-only session cookies for portals, plus lightweight local browser preferences for theme and display language (English, Urdu, Arabic). We do not use advertising trackers.
 
-## 3. Data Retention
-Active student profiles, fee invoices, and progress reports are retained during enrollment and for **up to 24 months** following course completion or withdrawal so certificates and academic records can be re-issued upon request, unless earlier deletion is requested by the parent or guardian.
+## 3. Data Retention & Parental Rights
+Parents, guardians, and adult learners may request access to, correction of, or deletion of their personal data at any time through the Academy Coordinator. Records are deleted promptly upon verified request.
 
-## 4. Sub-Processors & Infrastructure
-- **Google Firebase (Authentication & Cloud Firestore):** Stores portal accounts, schedules, and encrypted session metadata.
-- **Zoom / Google Meet:** Used strictly for live 1-on-1 instructional classes; classes with minors are never recorded or uploaded publicly without explicit written parent consent.
+## 4. Infrastructure Providers
+- **Google Firebase (Authentication & Cloud Firestore):** Hosts encrypted portal authentication and academic records.
+- **Live Class Platforms (Zoom / Google Meet):** Used strictly for live one-to-one or small-group lessons.
 
-## 5. User & Parental Rights
-Parents, guardians, and adult learners may request access to, correction of, export of, or permanent deletion of their personal data at any time by contacting our Academic Coordinator via WhatsApp or official email. Requests are fulfilled within **7 business days**.
+## 5. Governing Law
+Replace this section with your academy's registered legal jurisdiction.`,
+    termsPolicyMarkdown: `## 1. Free Trial Session
+> **[Template Placeholder — Academy operator must confirm exact fees, refund terms, and schedule rules in Admin → Website Settings before advertising.]**
 
-## 6. Governing Law
-This template policy should be customized to match the academy operator's registered country jurisdiction (e.g., England & Wales, United States, Canada, or Pakistan).`,
-    termsPolicyMarkdown: `## 1. Free Trial Class
-Every new student receives **one complimentary 30-minute assessment trial class** with zero financial obligation.
+Prospective families may request a complimentary assessment trial class to meet the teacher and evaluate lesson suitability with no obligation.
 
-## 2. Tuition, Billing & Refunds
-- Monthly tuition plans start from **$40–$55 USD/month** depending on weekly class frequency and duration, billed in advance on the student's configured due day.
-- **100% Refund Guarantee:** Families may request a full refund within **7 calendar days** of initial payment if unsatisfied, or a pro-rata refund for any unconsumed pre-paid classes upon giving written notice. Refunds are processed within **5–10 business days** via the original payment method.
+## 2. Monthly Tuition & Billing
+- Exact monthly tuition and per-class rates are displayed on our Pricing page in your selected currency.
+- Billing is coordinated monthly on the agreed due date, with no automatic recurring charges unless explicitly confirmed by the family.
 
-## 3. Absence, Cancellation & Makeup Classes
-- **Student Notice:** Parents must submit an Absence Notice via the Student Portal or WhatsApp at least **4 hours (recommended 24 hours)** before class time to qualify for a **Makeup Class Credit**.
-- **Teacher Absence:** If a teacher cancels a session, a full Makeup Credit is automatically added to the student's portal balance.
-- **No-Show Policy:** Unnotified absences cannot be carried over beyond the current billing month (maximum 2 makeup credits per month unless approved for medical/travel reasons).
+## 3. Absence Notice, Cancellation & Makeup Policy
+- Please notify the academy via the Student Portal or official WhatsApp channel ahead of scheduled class time if a student cannot attend.
+- Eligible teacher or timely student cancellations may be rescheduled as makeup sessions subject to teacher availability.
 
-## 4. Code of Conduct
-Respectful Islamic etiquette (Adab) is expected from teachers, parents, and students. Students must join live sessions on time from a quiet space with stable internet.`,
+## 4. Classroom Etiquette
+Teachers, students, and parents are expected to maintain respectful Adab and join sessions punctually from a quiet study environment.`,
+    refundPolicyMarkdown: `## Refund Policy (Template — Confirm Your Academy Rules)
+- Please specify here whether trial-period or unused pre-paid tuition refunds are offered, the exact notice window, and processing timeframe (e.g., 5–10 business days via original payment method).
+- Review and confirm this policy in Admin → Website Settings.`,
+    cancellationPolicyMarkdown: `## Cancellation & Pause Policy (Template — Confirm Your Academy Rules)
+- Students and parents may pause or discontinue monthly enrollment by notifying the Academy Coordinator prior to the next billing cycle.
+- Review and confirm exact notice days here in Admin → Website Settings.`,
+    makeupPolicyMarkdown: `## Makeup & Rescheduling Policy (Template — Confirm Your Academy Rules)
+- **Timely Student Notice:** State how many hours before class parents must submit an absence/reschedule notice via the Student Portal to earn a makeup credit.
+- **Teacher Absence:** If a teacher cancels a class, a full makeup credit or substitute instructor is provided.`,
+    vettingPolicyMarkdown: `## Teacher Vetting & Onboarding Standards (Template — Confirm Your Academy Steps)
+- Every instructor applicant completes identity verification, credential review (Tajweed/Hifz background), a live demonstration reading evaluation, and academy child-safeguarding orientation before teaching.`,
+    classRecordingPolicyMarkdown: `## Live Class Recording & Privacy Standards (Template — Confirm Your Academy Rule)
+- Specify clearly whether sessions are unrecorded (default recommended for minor privacy) or recorded solely for quality/safeguarding audit with explicit written parental consent, who has access, and retention duration.`,
     safeguardingPolicyMarkdown: `## 1. Zero-Tolerance Child Protection Commitment
-The safety, dignity, and online wellbeing of children and young learners is our highest priority. All instructors undergo identity verification, reference checks, and safeguarding orientation prior to teaching minors.
+> **[Template Placeholder — Review all safeguarding rules, Designated Safeguarding Lead contact, and response times before publishing.]**
 
-## 2. Safe Live Classroom Standards
-- **Parent Visibility:** Parents/guardians are encouraged to keep young learners in an open family room or within earshot during live online sessions.
-- **No Private Unmonitored Messaging:** Teachers and students must never exchange unmoderated private social media links; official communication occurs through parent WhatsApp groups or the Student Portal.
-- **No Unauthorized Recording:** Teachers are strictly prohibited from capturing screenshots or recording lessons with students without documented administrative and parental consent.
+The safety, dignity, and online wellbeing of children and young learners is our highest priority.
 
-## 3. Gender-Matched Teachers & Camera Rules
-Parents may request Female or Male teachers. Camera use is optional according to family preference and cultural comfort.
+## 2. Safe Live Classroom & Messaging Standards
+- **Parent Visibility:** Parents/guardians are encouraged to supervise young learners or remain within earshot during live lessons.
+- **Portal & Official WhatsApp Only:** Teachers and students must never exchange unmoderated private social links or contact numbers outside the monitored Parent Portal and official Academy Coordinator WhatsApp.
+- **Respectful Camera Preferences:** Camera usage follows each family's cultural comfort and preference.
 
-## 4. Reporting a Safeguarding Concern
-If any student, parent, or staff member experiences or observes inappropriate conduct, please contact our Designated Safeguarding Lead immediately via the Admin Coordinator WhatsApp line or Contact page. Every report is reviewed within **24 hours** and leads to immediate instructor suspension pending investigation.`,
+## 3. Reporting a Concern
+If any student, parent, or staff member observes inappropriate conduct, please contact the Designated Safeguarding Lead via our official Contact page or Academy WhatsApp immediately so it can be reviewed promptly.`,
   },
 };
 
@@ -338,27 +329,45 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettingsData = {
   tagline: ACADEMY_CONFIG.tagline,
   siteUrl: DEFAULT_SITE_URL,
   logoUrl: "/logo.jpg",
-  faviconUrl: "/logo.jpg",
-  siteTitle: "Humna Academy | Online Quran Academy & Islamic Education",
+  faviconUrl: "/favicon.jpg",
+  siteTitle: "Online Quran Academy | 1-on-1 Quran, Tajweed & Hifz Classes",
   metaDescription:
-    "Learn Quran online with personalized one-to-one lessons in Nazra, Noorani Qaida, Tajweed, Hifz, Tafseer, and Arabic for children and adults worldwide. Book your free trial today.",
+    "Learn Quran online with personalized one-to-one lessons in Nazra, Noorani Qaida, Tajweed, Hifz, Tafseer, and Arabic for children and adults worldwide.",
   defaultLanguage: "en",
   defaultCurrency: "USD",
+  googleReviewsUrl: "",
+  googleReviewsRating: "",
+  googleReviewsCount: "",
+  countriesServedBanner: "",
+  trialResponsePromise: "We reply within 24 hours on WhatsApp",
+  moneyBackGuaranteeEnabled: false,
+  moneyBackGuaranteeText: "",
+  paymentBadgesEnabled: false,
+  paymentMethodsList: [],
+  noAutoRenewalEnabled: true,
+  noAutoRenewalNote: "Monthly billing requires confirmation — no surprise auto-renewals.",
+  smallGroupEnabled: false,
+  smallGroupDiscountNote: "Small-group track (2–4 learners) available on request.",
+  policiesReviewed: false,
+  safeguardingComplaintEmail: "",
+  safeguardingResponseHours: "24 hours",
   whatsappNumber: ACADEMY_CONFIG.whatsappRaw,
   phoneDisplay: ACADEMY_CONFIG.phone,
   contactEmail: "",
   contactAddress: "Online Academy • Serving Students Worldwide",
-  businessHours: "24/7 Flexible International Class Slots",
+  businessHours: "Flexible International Class Slots",
   social: {
-    facebook: ACADEMY_CONFIG.social.facebook,
-    youtube: ACADEMY_CONFIG.social.youtube,
-    tiktok: ACADEMY_CONFIG.social.tiktok,
-    instagram: ACADEMY_CONFIG.social.instagram,
+    facebook: "",
+    youtube: "",
+    tiktok: "",
+    instagram: "",
+    x: "",
+    linkedin: "",
   },
   maintenanceMode: false,
   footerDescriptionEn:
-    "Humna Academy is an online Quran and Islamic education academy offering one-to-one personalized learning in Quran Reading (Nazra), Tajweed, Hifz, Tafseer, and Arabic for children and adults worldwide.",
+    "An online Quran and Islamic education academy offering personalized learning in Quran Reading (Nazra), Tajweed, Hifz, Tafseer, and Arabic for children and adults worldwide.",
   footerDescriptionUr:
-    "حُمنہ اکیڈمی ایک آن لائن قرآن و اسلامی تعلیمی اکیڈمی ہے جو دنیا بھر میں بچوں اور بڑوں کے لیے ناظرہ قرآن، تجوید، حفظ، تفسیر اور عربی زبان کی ون ٹو ون کلاسز فراہم کرتی ہے۔",
-  copyrightText: "Humna Academy. All rights reserved.",
+    "بچوں اور بڑوں کے لیے ناظرہ قرآن، تجوید، حفظ، تفسیر اور عربی زبان کی معیاری آن لائن کلاسز۔",
+  copyrightText: "All rights reserved.",
 };

@@ -19,6 +19,7 @@ import {
   Loader2,
   Trash2,
   X,
+  MessageCircle,
 } from "lucide-react";
 
 export default function AdminFeesPage() {
@@ -92,6 +93,10 @@ export default function AdminFeesPage() {
     const st = students.find((s) => s.id === sid);
     const dueDay = Number(st?.feeDueDay || 5);
     const monthPrefix = form.month.slice(0, 7);
+    const famCount = st?.familyId
+      ? students.filter((x) => x.familyId && x.familyId === st.familyId && !x.isDemo).length
+      : 1;
+    const autoSiblingPct = famCount >= 3 ? 15 : famCount === 2 ? 10 : 0;
     setForm((prev) => ({
       ...prev,
       studentId: sid,
@@ -99,7 +104,7 @@ export default function AdminFeesPage() {
       currency: st?.feeCurrency || prev.currency || "USD",
       dueDay,
       dueDate: `${monthPrefix}-${String(Math.min(28, Math.max(1, dueDay))).padStart(2, "0")}`,
-      siblingDiscountPct: Number(st?.siblingDiscountPct || 0),
+      siblingDiscountPct: Number(st?.siblingDiscountPct ?? autoSiblingPct),
       discountAmount: Number(st?.discountAmount || 0),
     }));
   };
@@ -353,11 +358,29 @@ export default function AdminFeesPage() {
                               Record Payment
                             </button>
                           )}
+                          {fee.status !== "paid" && fee.status !== "waived" && (() => {
+                            const st = students.find((x) => x.id === fee.studentId);
+                            const waNum = String(st?.whatsappNumber || "").replace(/\D/g, "");
+                            if (!waNum) return null;
+                            const msg = `Assalamu Alaikum ${st?.parentName || fee.studentName}, gentle reminder regarding ${fee.studentName}'s tuition fee (${fee.month}: ${fee.currency} ${fee.netAmount ?? fee.amount}, due ${fee.dueDate || "monthly"}). Please let us know once paid.`;
+                            return (
+                              <a
+                                href={`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Send WhatsApp fee reminder"
+                                title="Send WhatsApp Due Reminder"
+                                className="p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </a>
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => setReceiptFee(fee)}
-                            aria-label="Print fee receipt"
-                            title="View / Print Receipt"
+                            aria-label={fee.status === "paid" || fee.status === "waived" ? "Print fee receipt" : "Print tuition invoice"}
+                            title={fee.status === "paid" || fee.status === "waived" ? "View / Print Receipt" : "View / Print Invoice"}
                             className="p-1.5 rounded-lg border border-gray-200 dark:border-emerald-800 hover:bg-gray-100 dark:hover:bg-emerald-900/50"
                           >
                             <Printer className="w-3.5 h-3.5" />

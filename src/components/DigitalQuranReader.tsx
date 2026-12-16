@@ -73,6 +73,7 @@ export const DigitalQuranReader: React.FC = () => {
   const [selectedSurahIdx, setSelectedSurahIdx] = useState(0);
   const [fontSize, setFontSize] = useState<"md" | "lg" | "xl">("lg");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [selectedLetterIdx, setSelectedLetterIdx] = useState<number | null>(null);
 
   const currentLesson = QAIDA_LESSONS[qaidaLessonIdx];
   const currentSurah = SURAHS[selectedSurahIdx];
@@ -175,20 +176,31 @@ export const DigitalQuranReader: React.FC = () => {
           </div>
 
           {/* Interactive Letters Grid */}
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
-            {currentLesson.letters.map((letter, idx) => (
-              <div
-                key={idx}
-                className="group relative p-6 sm:p-8 rounded-2xl border-2 border-emerald-100 dark:border-emerald-900/60 bg-gradient-to-b from-white to-gray-50/80 dark:from-[#0b231b] dark:to-[#081d16] hover:border-brand-gold hover:shadow-lg transition-all flex flex-col items-center justify-center cursor-pointer"
-              >
-                <span
-                  className={`font-arabic font-bold text-gray-900 dark:text-white text-center leading-relaxed group-hover:text-brand-emerald group-hover:scale-110 transition-all ${sizeClass}`}
-                  dir="rtl"
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3" role="group" aria-label="Qaida letters">
+            {currentLesson.letters.map((letter, idx) => {
+              const isSelected = selectedLetterIdx === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setSelectedLetterIdx(isSelected ? null : idx)}
+                  aria-pressed={isSelected}
+                  aria-label={`Arabic letter ${letter}`}
+                  className={`group relative min-h-[76px] p-5 sm:p-7 rounded-2xl border-2 transition-all flex flex-col items-center justify-center cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-emerald ${
+                    isSelected
+                      ? "border-brand-emerald bg-emerald-50 dark:bg-emerald-950 shadow-lg ring-2 ring-brand-gold/50"
+                      : "border-emerald-100 dark:border-emerald-900/60 bg-gradient-to-b from-white to-gray-50/80 dark:from-[#0b231b] dark:to-[#081d16] hover:border-brand-gold hover:shadow-lg"
+                  }`}
                 >
-                  {letter}
-                </span>
-              </div>
-            ))}
+                  <span
+                    className={`font-arabic font-bold text-gray-900 dark:text-white text-center leading-relaxed group-hover:text-brand-emerald group-hover:scale-110 transition-all ${sizeClass}`}
+                    dir="rtl"
+                  >
+                    {letter}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

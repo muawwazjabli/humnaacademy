@@ -206,7 +206,7 @@ export function detectTeacherScheduleClashes(students: StudentRecord[]): Schedul
 }
 
 /**
- * Compute next upcoming class date/time label for a student from today.
+ * Compute next upcoming class date/time label for a student using the student's configured timezone.
  */
 export function getNextClassSummary(student: StudentRecord): {
   nextDayLabel: string;
@@ -216,14 +216,25 @@ export function getNextClassSummary(student: StudentRecord): {
   isToday: boolean;
 } {
   const sch = extractStudentSchedule(student);
-  const now = new Date();
-  const todayIdx = now.getDay(); // 0=Sun..6=Sat
+  let todayIdx = new Date().getDay();
+  try {
+    const wkShort = new Intl.DateTimeFormat("en-US", {
+      timeZone: sch.timezone || "Asia/Karachi",
+      weekday: "short",
+    }).format(new Date());
+    const normalized = normalizeWeekday(wkShort);
+    if (normalized && normalized in DAY_INDEX) {
+      todayIdx = DAY_INDEX[normalized];
+    }
+  } catch {
+    // fallback to host day if timezone invalid
+  }
 
   let minOffset = 8;
   let chosenKey = sch.weekdays[0] || "Mon";
   for (const key of sch.weekdays) {
     const targetIdx = DAY_INDEX[key] ?? 1;
-    let offset = (targetIdx - todayIdx + 7) % 7;
+    const offset = (targetIdx - todayIdx + 7) % 7;
     if (offset < minOffset) {
       minOffset = offset;
       chosenKey = key;
@@ -240,8 +251,22 @@ export function getNextClassSummary(student: StudentRecord): {
   };
 }
 
+function getFixedTimezoneOffsetMinutes(timezone: string): number {
+  // Deterministic reference instant avoids SSR vs client hydration drift
+  const refDate = new Date(Date.UTC(2026, 0, 15, 12, 0, 0));
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone || "UTC",
+    timeZoneName: "shortOffset",
+  }).formatToParts(refDate);
+  const tzPart = parts.find((p) => p.type === "timeZoneName")?.value || "GMT+0";
+  const m = tzPart.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  if (!m) return 0;
+  const sign = m[1] === "-" ? -1 : 1;
+  return sign * (Number(m[2]) * 60 + Number(m[3] || 0));
+}
+
 /**
- * Convert an HH:mm time from sourceTz to targetTz formatted as 12h string.
+ * Deterministic conversion of HH:mm from sourceTz to targetTz formatted as 12h string.
  */
 export function convertTimeBetweenTimezones(
   time24: string,
@@ -249,24 +274,13 @@ export function convertTimeBetweenTimezones(
   targetTz: string
 ): string {
   try {
-    const [h, m] = normalizeTo24h(time24).split(":").map(Number);
-    // Find UTC instant whose wall-clock in sourceTz matches h:m on today's date
-    const now = new Date();
-    const y = now.getUTCFullYear();
-    const mo = now.getUTCMonth();
-    const d = now.getUTCDate();
-
-    const approxUtc = new Date(Date.UTC(y, mo, d, h, m, 0));
-    const inSource = new Date(approxUtc.toLocaleString("en-US", { timeZone: sourceTz }));
-    const diffMs = approxUtc.getTime() - inSource.getTime();
-    const exactUtc = new Date(approxUtc.getTime() + diffMs);
-
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: targetTz,
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    }).format(exactUtc);
+    const mins = timeToMinutes(time24);
+    const srcOffset = getFixedTimezoneOffsetMinutes(sourceTz);
+    const dstOffset = getFixedTimezoneOffsetMinutes(targetTz);
+    const targetMins = ((mins - srcOffset + dstOffset) % 1440 + 1440) % 1440;
+    const h = Math.floor(targetMins / 60);
+    const m = targetMins % 60;
+    return format24hTo12h(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
   } catch {
     return format24hTo12h(time24);
   }
@@ -328,10 +342,13 @@ export function computeNetFee(
   return Math.max(0, Math.round((grossAmount - pctDiscount - Math.max(0, flatDiscount)) * 100) / 100);
 }
 
-/** Auto-resolve overdue status when today > dueDate and status is 'due'. */
-export function resolveEffectiveFeeStatus(fee: FeeRecord): FeeRecord["status"] {
+/** Auto-resolve overdue status when today > dueDate and status is 'due' in academy timezone. */
+export function resolveEffectiveFeeStatus(fee: FeeRecord, academyTimezone = "Asia/Karachi"): FeeRecord["status"] {
   if (fee.status === "due" && fee.dueDate) {
-    const today = new Date().toISOString().slice(0, 10);
+    let today = new Date().toISOString().slice(0, 10);
+    try {
+      today = new Intl.DateTimeFormat("en-CA", { timeZone: academyTimezone }).format(new Date());
+    } catch {}
     if (today > fee.dueDate) {
       return "overdue";
     }

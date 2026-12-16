@@ -32,8 +32,11 @@ export interface Course {
   classDuration?: string;
   teacherType?: string;
   features?: string[];
+  whatYouWillAchieve?: string[];
+  classesPerWeekOptions?: string[];
   imageUrl?: string;
   featured: boolean;
+  published?: boolean;
   iconName: string;
   faqs: { question: string; answer: string }[];
   verifiedNote?: string;
@@ -72,6 +75,8 @@ export interface TeacherProfile {
   isSample?: boolean;
   isDemo?: boolean;
   status?: PublishStatus;
+  published?: boolean;
+  sessionVersion?: number;
   displayOrder?: number;
   // Performance metrics (non-sensitive aggregates)
   avgParentRating?: number;
@@ -107,6 +112,7 @@ export interface TeacherPrivateRecord {
   photoConsent?: boolean;
   perClassRate?: number;
   salaryCurrency?: string;
+  sessionVersion?: number;
   isDemo?: boolean;
   updatedAt?: string;
 }
@@ -124,10 +130,18 @@ export interface PricingPlan {
     CAD: string;
     AUD: string;
   };
+  smallGroupMonthlyFees?: {
+    PKR: string;
+    USD: string;
+    GBP: string;
+    CAD: string;
+    AUD: string;
+  };
   features: string[];
   isPopular?: boolean;
   customPricingNote: string;
   status?: PublishStatus;
+  published?: boolean;
   displayOrder?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -175,6 +189,7 @@ export interface TrialBookingPayload {
   trialTime?: string;
   source?: string;
   timeZone: string;
+  classType?: 'one_on_one' | 'small_group';
   additionalMessage?: string;
   referralCode?: string;
   consentAgreed: boolean;
@@ -202,6 +217,8 @@ export interface TrialRequestRecord extends Omit<TrialBookingPayload, 'consentAg
   internalNotes?: string;
   source?: string;
   referralCode?: string;
+  referralRewardStatus?: 'pending' | 'credited';
+  referralNotes?: string;
   followUpDueDate?: string;
   createdAt: string;
   updatedAt?: string;
@@ -216,6 +233,7 @@ export interface FAQItem {
   answerUrdu?: string;
   isPolicyConfirmed: boolean;
   status?: PublishStatus;
+  published?: boolean;
   displayOrder?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -250,6 +268,7 @@ export interface StudentRecord {
   mustChangePassword?: boolean;
   tempPasswordExpiresAt?: string;
   passwordUpdatedAt?: string;
+  sessionVersion?: number;
   isDemo?: boolean;
   // Progress visualization & motivation fields
   qaidaLesson?: number;        // 1..30
@@ -257,7 +276,15 @@ export interface StudentRecord {
   hifzCompletedJuz?: number[]; // e.g. [30, 29]
   attendanceStreak?: number;
   earnedBadges?: string[];
+  certificates?: {
+    id: string;
+    courseName: string;
+    issuedAt: string;
+    referenceId: string;
+    status: 'active' | 'revoked';
+  }[];
   referralCode?: string;
+  referralRewardStatus?: 'pending' | 'credited';
   monthlyFee?: string;         // e.g. "45" or "5000"
   feeCurrency?: string;        // e.g. "USD", "GBP", "PKR"
   feeDueDay?: number;          // 1..28 monthly due day
@@ -284,6 +311,8 @@ export interface DailyClassReport {
   sabaq: string;
   sabqi?: string;
   manzil?: string;
+  tajweedFocus?: string;
+  nextLesson?: string;
   tajweedMistakes?: number;
   rating: number; // 1 to 5
   teacherNotes?: string;
@@ -667,6 +696,11 @@ export interface WebsiteContentData {
     privacyPolicyMarkdown: string;
     termsPolicyMarkdown: string;
     safeguardingPolicyMarkdown: string;
+    refundPolicyMarkdown?: string;
+    cancellationPolicyMarkdown?: string;
+    makeupPolicyMarkdown?: string;
+    vettingPolicyMarkdown?: string;
+    classRecordingPolicyMarkdown?: string;
     lastUpdated?: string;
   };
   videoTestimonialUrl?: string;
@@ -695,6 +729,21 @@ export interface WebsiteSettingsData {
   defaultLanguage: Language;
   defaultCurrency: 'USD' | 'GBP' | 'CAD' | 'AUD' | 'PKR';
   googleReviewsUrl?: string;
+  googleReviewsRating?: string;
+  googleReviewsCount?: string;
+  countriesServedBanner?: string;
+  trialResponsePromise?: string;
+  moneyBackGuaranteeEnabled?: boolean;
+  moneyBackGuaranteeText?: string;
+  paymentBadgesEnabled?: boolean;
+  paymentMethodsList?: string[];
+  noAutoRenewalEnabled?: boolean;
+  noAutoRenewalNote?: string;
+  smallGroupEnabled?: boolean;
+  smallGroupDiscountNote?: string;
+  policiesReviewed?: boolean;
+  safeguardingComplaintEmail?: string;
+  safeguardingResponseHours?: string;
   seasonalBanner?: {
     enabled: boolean;
     badge?: string;
@@ -710,6 +759,8 @@ export interface WebsiteSettingsData {
     youtube: string;
     tiktok: string;
     instagram: string;
+    x?: string;
+    linkedin?: string;
   };
   maintenanceMode: boolean;
   footerDescriptionEn: string;

@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
-import { deleteDocument, listCollection, setDocument } from "@/lib/firebase-rest";
+import { deleteDocument, getDocument, listCollection, setDocument } from "@/lib/firebase-rest";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
-import { FeeRecord, ReminderRecord, ReminderType, StudentRecord, TrialRequestRecord } from "@/types";
+import { FeeRecord, ReminderRecord, ReminderType, StudentRecord, TrialRequestRecord, WebsiteSettingsData } from "@/types";
 import { extractStudentSchedule, format24hTo12h, resolveEffectiveFeeStatus } from "@/lib/schedule-utils";
-import { ACADEMY_CONFIG } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +18,14 @@ export async function GET() {
 
   try {
     const token = auth.authToken || (await getAdminAccessToken()) || undefined;
-    const [remRes, trialsRes, studentsRes, feesRes] = await Promise.all([
+    const [remRes, trialsRes, studentsRes, feesRes, settingsRes] = await Promise.all([
       listCollection<ReminderRecord>("reminders", token, 300),
       listCollection<TrialRequestRecord>("trial_requests", token, 300),
       listCollection<StudentRecord>("students", token, 300),
       listCollection<FeeRecord>("feeRecords", token, 400),
+      getDocument<WebsiteSettingsData>("settings", "general", token),
     ]);
+    const academyName = (settingsRes.doc?.data?.academyName || "our academy").trim();
 
     const logged = remRes.docs
       .map((d) => ({ ...d.data, id: d.id }))
@@ -53,7 +54,7 @@ export async function GET() {
           reminderType: "trial_1d",
           channel: "whatsapp",
           title: `Trial Reminder (1 Day Before) — ${tr.fullName}`,
-          message: `Assalamu Alaikum ${tr.parentName || tr.fullName}, gentle reminder that your Free Trial Quran Class with ${ACADEMY_CONFIG.name} is scheduled for tomorrow (${tr.trialDate}) at ${tr.trialTime || tr.preferredTime}${tr.assignedTeacherName ? ` with ${tr.assignedTeacherName}` : ""}.${tr.meetingLink ? ` Join Link: ${tr.meetingLink}` : ""}`,
+          message: `Assalamu Alaikum ${tr.parentName || tr.fullName}, gentle reminder that your Free Trial Quran Class with ${academyName} is scheduled for tomorrow (${tr.trialDate}) at ${tr.trialTime || tr.preferredTime}${tr.assignedTeacherName ? ` with ${tr.assignedTeacherName}` : ""}.${tr.meetingLink ? ` Join Link: ${tr.meetingLink}` : ""}`,
           scheduledFor: tr.trialDate,
         });
       }

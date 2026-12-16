@@ -2,18 +2,83 @@
 
 import React from "react";
 import Link from "next/link";
-import { Phone, MessageCircle, ShieldCheck, ExternalLink, Heart } from "lucide-react";
+import { MessageCircle, ShieldCheck } from "lucide-react";
 import { Logo } from "./Logo";
 import { ACADEMY_CONFIG } from "@/lib/constants";
+import { trackEvent } from "@/lib/analytics";
 import { useLanguage } from "./LanguageContext";
 import { usePublicData } from "./PublicDataContext";
 
 export const Footer: React.FC = () => {
   const { t } = useLanguage();
   const { courses, settings } = usePublicData();
+  const academyName = (settings?.academyName || ACADEMY_CONFIG.name || "Online Quran Academy").trim();
   const social = settings?.social || ACADEMY_CONFIG.social;
-  const whatsappRaw = settings?.whatsappNumber || ACADEMY_CONFIG.whatsappRaw;
-  const phoneDisplay = settings?.phoneDisplay || ACADEMY_CONFIG.phone;
+  const whatsappRaw = (settings?.whatsappNumber || ACADEMY_CONFIG.whatsappRaw || "").replace(/\D/g, "");
+  const phoneDisplay = settings?.phoneDisplay || (whatsappRaw ? `+${whatsappRaw}` : "");
+
+  const socialItems = [
+    {
+      key: "facebook",
+      label: `${academyName} on Facebook`,
+      url: (social.facebook || "").trim(),
+      icon: (
+        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
+        </svg>
+      ),
+    },
+    {
+      key: "instagram",
+      label: `${academyName} on Instagram`,
+      url: (social.instagram || "").trim(),
+      icon: (
+        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+        </svg>
+      ),
+    },
+    {
+      key: "youtube",
+      label: `${academyName} on YouTube`,
+      url: (social.youtube || "").trim(),
+      icon: (
+        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+        </svg>
+      ),
+    },
+    {
+      key: "tiktok",
+      label: `${academyName} on TikTok`,
+      url: (social.tiktok || "").trim(),
+      icon: (
+        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-1.01-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.24 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" />
+        </svg>
+      ),
+    },
+    {
+      key: "x",
+      label: `${academyName} on X`,
+      url: (social.x || "").trim(),
+      icon: (
+        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+        </svg>
+      ),
+    },
+    {
+      key: "linkedin",
+      label: `${academyName} on LinkedIn`,
+      url: (social.linkedin || "").trim(),
+      icon: (
+        <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+        </svg>
+      ),
+    },
+  ].filter((item) => item.url.startsWith("http://") || item.url.startsWith("https://"));
 
   return (
     <footer className="bg-brand-deep text-brand-cream border-t border-brand-gold/20 pt-16 pb-24 md:pb-8">
@@ -25,74 +90,34 @@ export const Footer: React.FC = () => {
             <p className="text-sm text-brand-cream/80 max-w-sm leading-relaxed mt-4">
               {t(
                 settings?.footerDescriptionEn ||
-                  "Humna Academy is an online Quran and Islamic education academy offering one-to-one personalized learning in Quran Reading (Nazra), Tajweed, Hifz, Tafseer, and Arabic for children and adults worldwide.",
+                  "An online Quran and Islamic education academy offering personalized learning for children and adults worldwide.",
                 settings?.footerDescriptionUr ||
-                  "حُمنہ اکیڈمی ایک آن لائن قرآن و اسلامی تعلیمی اکیڈمی ہے جو دنیا بھر میں بچوں اور بڑوں کے لیے ناظرہ قرآن، تجوید، حفظ، تفسیر اور عربی زبان کی ون ٹو ون کلاسز فراہم کرتی ہے۔"
+                  "بچوں اور بڑوں کے لیے ناظرہ قرآن، تجوید، حفظ، تفسیر اور عربی زبان کی معیاری آن لائن کلاسز۔"
               )}
             </p>
 
-            <div className="pt-2">
-              <span className="text-xs uppercase tracking-wider text-brand-gold font-semibold block mb-3">
-                {t("Follow Official Channels", "سرکاری سوشل میڈیا چینلز")}
-              </span>
-              <div className="flex items-center gap-3">
-                {/* Facebook */}
-                <a
-                  href={social.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-brand-gold hover:text-brand-deep flex items-center justify-center transition-colors text-white"
-                  title="Humna Academy on Facebook"
-                  aria-label="Humna Academy on Facebook"
-                >
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
-                  </svg>
-                </a>
-
-                {/* YouTube */}
-                <a
-                  href={social.youtube}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-brand-gold hover:text-brand-deep flex items-center justify-center transition-colors text-white"
-                  title="Humna Academy on YouTube"
-                  aria-label="Humna Academy on YouTube"
-                >
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
-                  </svg>
-                </a>
-
-                {/* TikTok */}
-                <a
-                  href={social.tiktok}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-brand-gold hover:text-brand-deep flex items-center justify-center transition-colors text-white"
-                  title="Humna Academy on TikTok"
-                  aria-label="Humna Academy on TikTok"
-                >
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-1.01-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.24 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" />
-                  </svg>
-                </a>
-
-                {/* Instagram */}
-                <a
-                  href={social.instagram}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-brand-gold hover:text-brand-deep flex items-center justify-center transition-colors text-white"
-                  title="Humna Academy on Instagram"
-                  aria-label="Humna Academy on Instagram"
-                >
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
-                  </svg>
-                </a>
+            {socialItems.length > 0 && (
+              <div className="pt-2">
+                <span className="text-xs uppercase tracking-wider text-brand-gold font-semibold block mb-3">
+                  {t("Follow Official Channels", "سرکاری سوشل میڈیا چینلز")}
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  {socialItems.map((item) => (
+                    <a
+                      key={item.key}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-9 h-9 rounded-lg bg-white/10 hover:bg-brand-gold hover:text-brand-deep flex items-center justify-center transition-colors text-white"
+                      title={item.label}
+                      aria-label={item.label}
+                    >
+                      {item.icon}
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Quick Nav */}
@@ -108,7 +133,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link href="/about" className="hover:text-white transition-colors">
-                  {t("About Humna Academy", "اکیڈمی کا تعارف")}
+                  {t("About Academy", "اکیڈمی کا تعارف")}
                 </Link>
               </li>
               <li>
@@ -166,20 +191,25 @@ export const Footer: React.FC = () => {
               {t("Contact & Portals", "رابطہ اور پورٹلز")}
             </h4>
             <div className="space-y-3 text-sm text-brand-cream/80">
-              <a
-                href={`https://wa.me/${whatsappRaw}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 text-brand-cream hover:text-white group"
-              >
-                <MessageCircle className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
-                <span dir="ltr">{phoneDisplay}</span>
-              </a>
+              {whatsappRaw && (
+                <a
+                  href={`https://wa.me/${whatsappRaw}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackEvent("whatsapp_click", { source: "footer" })}
+                  className="flex items-center gap-2 text-brand-cream hover:text-white group"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+                  <span dir="ltr">{phoneDisplay}</span>
+                </a>
+              )}
 
               <p className="text-xs text-brand-cream/70">
                 {t(
-                  "Available on WhatsApp for inquiries, trial scheduling & student coordination.",
-                  "واٹس ایپ پر رابطہ اور کلاس شیڈولنگ کے لیے ہمہ وقت دستیاب۔"
+                  whatsappRaw
+                    ? "Available on WhatsApp for inquiries, trial scheduling & student coordination."
+                    : "Use our Book Trial or Contact page for inquiries and trial scheduling.",
+                  "رابطہ اور کلاس شیڈولنگ کے لیے ہمہ وقت دستیاب۔"
                 )}
               </p>
 
@@ -213,13 +243,13 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Bar & Disclaimer */}
+        {/* Bottom Bar */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-brand-cream/70">
           <div>
-            © {new Date().getFullYear()} {settings?.copyrightText || `${ACADEMY_CONFIG.name}. All rights reserved.`}
+            © {new Date().getFullYear()} {academyName}. {settings?.copyrightText || "All rights reserved."}
           </div>
 
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5">
             <Link href="/gallery" className="hover:text-white transition-colors">
               {t("Gallery", "گیلری")}
             </Link>
@@ -228,6 +258,9 @@ export const Footer: React.FC = () => {
             </Link>
             <Link href="/safeguarding" className="hover:text-white transition-colors">
               {t("Safeguarding", "بچوں کا تحفظ")}
+            </Link>
+            <Link href="/terms#refund" className="hover:text-white transition-colors">
+              {t("Refund & Policies", "ریفنڈ اور پالیسیاں")}
             </Link>
             <Link href="/privacy-policy" className="hover:text-white transition-colors">
               {t("Privacy Policy", "پرائیویسی پالیسی")}

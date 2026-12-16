@@ -35,6 +35,7 @@ import {
   Award,
   FileBarChart,
   BellRing,
+  Gift,
 } from "lucide-react";
 import { useAdmin } from "./AdminContext";
 import { NightVisionToggle } from "@/components/NightVisionToggle";
@@ -57,6 +58,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/exams", label: "Exams", permission: "students", icon: Award },
   { href: "/admin/reports", label: "Parent Reports", permission: "students", icon: FileBarChart },
   { href: "/admin/reminders", label: "Reminders", permission: "students", icon: BellRing },
+  { href: "/admin/referrals", label: "Referrals", permission: "trialRequests", icon: Gift },
   { href: "/admin/teachers", label: "Teachers", permission: "teachers", icon: Users },
   { href: "/admin/courses", label: "Courses", permission: "courses", icon: BookOpen },
   { href: "/admin/pricing", label: "Pricing Plans", permission: "pricing", icon: DollarSign },
@@ -155,7 +157,7 @@ export const AdminShell = ({
             <div className="w-9 h-9 rounded-xl overflow-hidden bg-white shrink-0 ring-2 ring-brand-gold/40">
               <Image
                 src="/logo.jpg"
-                alt="Humna Academy"
+                alt="Academy Admin Logo"
                 width={36}
                 height={36}
                 className="object-cover w-full h-full"
@@ -163,7 +165,7 @@ export const AdminShell = ({
             </div>
             {!collapsed && (
               <div className="leading-tight truncate">
-                <span className="font-serif font-bold text-sm text-white block">Humna Academy</span>
+                <span className="font-serif font-bold text-sm text-white block">Academy Portal</span>
                 <span className="text-[10px] uppercase tracking-wider text-brand-gold font-semibold">
                   Admin Console
                 </span>

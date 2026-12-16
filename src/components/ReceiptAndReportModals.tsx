@@ -3,7 +3,8 @@
 import React from "react";
 import { X, Printer, CheckCircle2, Award, Calendar, User, Wallet } from "lucide-react";
 import type { FeeRecord, MonthlyParentReport } from "@/types";
-import { ACADEMY_CONFIG } from "@/lib/constants";
+import { resolveSiteUrl } from "@/lib/constants";
+import { usePublicData } from "./PublicDataContext";
 
 function openPrintWindow(title: string, htmlBody: string) {
   const win = window.open("", "_blank", "width=820,height=900");
@@ -45,23 +46,31 @@ export function FeeReceiptModal({
   fee: FeeRecord | null;
   onClose: () => void;
 }) {
+  const { settings } = usePublicData();
   if (!fee) return null;
 
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
+  const siteUrl = resolveSiteUrl(settings?.siteUrl);
   const gross = fee.grossAmount ?? Number(String(fee.amount || "0").replace(/[^0-9.]/g, ""));
   const net = fee.netAmount ?? Number(String(fee.amount || "0").replace(/[^0-9.]/g, ""));
-  const receiptNo = fee.receiptNumber || `REC-${fee.id.slice(-6).toUpperCase()}`;
+  const isPaid = fee.status === "paid" || fee.status === "waived";
+  const remainingBalance = isPaid ? 0 : net;
+  const docLabel = isPaid ? "Official Tuition Payment Receipt" : "Monthly Tuition Invoice";
+  const receiptNo =
+    fee.receiptNumber ||
+    `${isPaid ? "REC" : "INV"}-${fee.id.slice(-6).toUpperCase()}`;
 
   const handlePrint = () => {
     openPrintWindow(
-      `Receipt ${receiptNo} - ${fee.studentName}`,
+      `${isPaid ? "Receipt" : "Invoice"} ${receiptNo} - ${fee.studentName}`,
       `
       <div class="header">
         <div>
-          <div class="brand">${ACADEMY_CONFIG.name}</div>
-          <div style="font-size:12px;color:#4b5563;">Official Tuition Payment Receipt</div>
+          <div class="brand">${academyName}</div>
+          <div style="font-size:12px;color:#4b5563;">${docLabel}</div>
         </div>
         <div class="meta">
-          <div><strong>Receipt #:</strong> ${receiptNo}</div>
+          <div><strong>${isPaid ? "Receipt" : "Invoice"} #:</strong> ${receiptNo}</div>
           <div><strong>Date:</strong> ${fee.paymentDate || (fee.paidAt ? fee.paidAt.slice(0, 10) : new Date().toISOString().slice(0, 10))}</div>
         </div>
       </div>
@@ -70,14 +79,15 @@ export function FeeReceiptModal({
         <tr><th>Billing Period</th><td>${fee.month}</td></tr>
         <tr><th>Due Date</th><td>${fee.dueDate || "Monthly"}</td></tr>
         <tr><th>Payment Status</th><td><span class="badge">${fee.status.toUpperCase()}</span></td></tr>
-        <tr><th>Payment Method</th><td>${fee.paymentMethod || "Recorded by Academy"}</td></tr>
+        <tr><th>Payment Method</th><td>${fee.paymentMethod || (isPaid ? "Recorded by Academy" : "Pending Payment")}</td></tr>
         <tr><th>Gross Tuition Fee</th><td>${fee.currency} ${gross}</td></tr>
         ${fee.siblingDiscountPct ? `<tr><th>Sibling Discount</th><td>${fee.siblingDiscountPct}%</td></tr>` : ""}
         ${fee.discountAmount ? `<tr><th>Additional Discount</th><td>-${fee.currency} ${fee.discountAmount}</td></tr>` : ""}
-        <tr><th>Total Amount Paid</th><td><strong>${fee.currency} ${net}</strong></td></tr>
+        <tr><th>Net Tuition Amount</th><td><strong>${fee.currency} ${net}</strong></td></tr>
+        <tr><th>Remaining Balance</th><td><strong>${fee.currency} ${remainingBalance}</strong></td></tr>
         ${fee.notes ? `<tr><th>Notes</th><td>${fee.notes}</td></tr>` : ""}
       </table>
-      <div class="footer">${ACADEMY_CONFIG.name} • ${ACADEMY_CONFIG.siteUrl} • Thank you for your timely contribution.</div>
+      <div class="footer">${academyName}${siteUrl ? ` • ${siteUrl}` : ""} • Thank you.</div>
       `
     );
   };
@@ -87,7 +97,9 @@ export function FeeReceiptModal({
       <div className="w-full max-w-lg bg-white dark:bg-[#0b231b] rounded-3xl border border-emerald-200 dark:border-emerald-800 shadow-2xl overflow-hidden">
         <div className="bg-emerald-900 text-white px-6 py-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-emerald-200">Official Receipt</p>
+            <p className="text-[11px] uppercase tracking-wider text-emerald-200">
+              {isPaid ? "Official Receipt" : "Tuition Invoice"}
+            </p>
             <h3 className="text-lg font-bold font-serif">{receiptNo}</h3>
           </div>
           <button
@@ -172,7 +184,11 @@ export function ParentReportPrintModal({
   report: MonthlyParentReport | null;
   onClose: () => void;
 }) {
+  const { settings } = usePublicData();
   if (!report) return null;
+
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
+  const siteUrl = resolveSiteUrl(settings?.siteUrl);
 
   const handlePrint = () => {
     const examRows =
@@ -195,7 +211,7 @@ export function ParentReportPrintModal({
       `
       <div class="header">
         <div>
-          <div class="brand">${ACADEMY_CONFIG.name}</div>
+          <div class="brand">${academyName}</div>
           <div style="font-size:12px;color:#4b5563;">Monthly Student Progress & Parent Report Card</div>
         </div>
         <div class="meta">
@@ -242,7 +258,7 @@ export function ParentReportPrintModal({
       <p style="font-size:13px;">${report.feeDetails || report.feeStatus}</p>
       <h2>5. Teacher & Academy Remarks</h2>
       <p style="font-size:13px;line-height:1.6;">${report.teacherComment}</p>
-      <div class="footer">${ACADEMY_CONFIG.name} • ${ACADEMY_CONFIG.siteUrl} • Monthly Parent Report</div>
+      <div class="footer">${academyName}${siteUrl ? ` • ${siteUrl}` : ""} • Monthly Parent Report</div>
       `
     );
   };

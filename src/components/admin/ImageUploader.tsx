@@ -17,16 +17,16 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
   onChange,
   folder,
   label = "Image",
-  hint = "JPG, PNG, WebP or SVG up to 5MB",
+  hint = "Paste any HTTPS/local image URL (Works free on Firebase Spark), or upload JPG/PNG/WebP up to 5MB (requires Firebase Storage).",
 }) => {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [showUrlInput, setShowUrlInput] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
   const { showToast } = useAdmin();
 
   const compressImageIfNeeded = async (file: File): Promise<File> => {
-    if (file.type === "image/svg+xml" || file.size <= 800 * 1024) {
+    if (file.size <= 800 * 1024) {
       return file;
     }
     try {
@@ -60,8 +60,8 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
     const rawFile = e.target.files?.[0];
     if (!rawFile) return;
 
-    if (!["image/jpeg", "image/jpg", "image/png", "image/webp", "image/svg+xml"].includes(rawFile.type)) {
-      showToast("error", "Invalid image format. Please choose JPG, PNG, WebP, or SVG.");
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(rawFile.type)) {
+      showToast("error", "Invalid image format. Please choose JPG, PNG, or WebP (or paste an image URL).");
       return;
     }
 
@@ -153,7 +153,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
           <input
             ref={inputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/svg+xml"
+            accept="image/jpeg,image/png,image/webp"
             onChange={handleFileChange}
             className="hidden"
           />

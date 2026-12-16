@@ -31,7 +31,7 @@ const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: "logo",
     title: "1. Replace Academy Logo & Favicon",
-    description: "Upload your academy's official logo and favicon instead of the sample Humna Academy emblem.",
+    description: "Upload your academy's official logo and favicon instead of the sample template emblem.",
     href: "/admin/website-settings?tab=general",
     linkLabel: "Open Brand & Logo Settings",
   },
@@ -43,68 +43,99 @@ const CHECKLIST_ITEMS: ChecklistItem[] = [
     linkLabel: "Open General Settings",
   },
   {
-    id: "stats",
-    title: "3. Configure Homepage Statistics & Trust Figures",
-    description: "Replace or hide sample numbers (4.9/5, 200+ families, 15+ countries) and choose Firestore live counts or your verified stats.",
-    href: "/admin/website-settings?tab=hero",
-    linkLabel: "Edit Homepage Stats & Trust Badges",
-  },
-  {
-    id: "teachers",
-    title: "4. Publish Real Teachers & Remove Sample Profiles",
-    description: "Add your own verified male/female instructors, weekly availability, and qualifications. Unpublish or delete sample teachers.",
-    href: "/admin/teachers",
-    linkLabel: "Manage Teachers",
-  },
-  {
-    id: "courses",
-    title: "5. Review Courses & Curriculum Modules",
-    description: "Customize course prices, age ranges, expected duration, curriculum modules, and audio/video previews.",
-    href: "/admin/courses",
-    linkLabel: "Edit Courses",
-  },
-  {
-    id: "prices",
-    title: "6. Confirm Monthly Pricing Plans & Currencies",
-    description: "Adjust plan fees across USD, GBP, CAD, AUD, PKR, and update sibling discount guidelines.",
-    href: "/admin/pricing",
-    linkLabel: "Manage Pricing Plans",
+    id: "trial_test",
+    title: "3. Verify Trial Lead Saving Works End-to-End",
+    description: "Run the automated Trial Save Self-Test above so no student/parent inquiry is ever silently dropped.",
+    href: "/admin/setup-checklist",
+    linkLabel: "Run Self-Test Above",
   },
   {
     id: "whatsapp_email",
-    title: "7. Set Official WhatsApp Number & Contact Email",
+    title: "4. Set Official WhatsApp Number & Contact Email",
     description: "Update WhatsApp raw number, display phone, email inbox, and business hours across forms and footer.",
     href: "/admin/website-settings?tab=contact",
     linkLabel: "Edit Contact Details",
   },
   {
     id: "social",
-    title: "8. Update Social Media Handles",
-    description: "Replace @humnaacademy Facebook, YouTube, TikTok, and Instagram links with your official channels.",
+    title: "5. Configure Official Social Media Channels",
+    description: "Add your official Facebook, Instagram, YouTube, TikTok, X, and LinkedIn URLs (empty fields stay hidden automatically).",
     href: "/admin/website-settings?tab=contact",
     linkLabel: "Update Social Links",
   },
   {
-    id: "domain_seo",
-    title: "9. Verify Domain, Sitemap & Robots.txt",
-    description: "Confirm your SITE_URL matches your custom domain or Vercel URL so sitemap.xml and Open Graph tags point cleanly.",
+    id: "policies",
+    title: "6. Review Privacy, Terms, Refund, Makeup & Safeguarding Policies",
+    description: "Replace starter draft wording with your real refund, cancellation, teacher vetting, and recording rules, then check 'Policies Reviewed'.",
+    href: "/admin/website-settings?tab=contact",
+    linkLabel: "Review & Publish Policies",
+  },
+  {
+    id: "stats",
+    title: "7. Configure Homepage Statistics & Commercial Badges",
+    description: "Replace or keep hidden sample figures, payment channel badges, and trial guarantees in Content & Settings.",
+    href: "/admin/website-settings?tab=hero",
+    linkLabel: "Edit Homepage Stats & Badges",
+  },
+  {
+    id: "teachers",
+    title: "8. Publish Real Teachers & Unpublish Sample Profiles",
+    description: "Add your verified male/female instructors with weekly availability; unpublish or delete sample teachers.",
+    href: "/admin/teachers",
+    linkLabel: "Manage Teachers",
+  },
+  {
+    id: "testimonials_samples",
+    title: "9. Replace Sample Testimonials & Gallery Highlights",
+    description: "Replace any sample family testimonials or demo gallery photos with real parent feedback shared with permission.",
+    href: "/admin/testimonials",
+    linkLabel: "Manage Testimonials",
+  },
+  {
+    id: "courses",
+    title: "10. Review Courses & Monthly Pricing Currencies",
+    description: "Customize course fees, durations, curriculum modules, and USD/GBP/CAD/AUD/PKR pricing tiers.",
+    href: "/admin/courses",
+    linkLabel: "Edit Courses",
+  },
+  {
+    id: "uploads_mode",
+    title: "11. Image Hosting Mode (Spark Free URL vs Blaze Storage)",
+    description: "On Firebase Spark free plan, paste direct HTTPS image URLs in uploaders. Enable Firebase Storage billing only if uploading raw files directly.",
+    href: "/admin/gallery",
+    linkLabel: "Open Media Uploader",
+  },
+  {
+    id: "security_console",
+    title: "12. Enforce App Check, Rotate Secrets & Weekly Backups",
+    description: "Confirm NEXT_PUBLIC_RECAPTCHA_SITE_KEY in Vercel, Production-only secrets, and schedule weekly Firestore data exports (see README).",
     href: "/admin/website-settings?tab=general",
     linkLabel: "Verify Site URL & SEO",
   },
-  {
-    id: "policies",
-    title: "10. Review Privacy Policy, Terms & Safeguarding Rules",
-    description: "Customize cookies, data retention, child safeguarding, refund rules, and makeup class terms for your academy.",
-    href: "/admin/website-settings?tab=contact",
-    linkLabel: "Open Policy Settings",
-  },
 ];
+
+interface ChecklistDiagnostics {
+  isFirebaseConfigured?: boolean;
+  hasServiceAccount?: boolean;
+  hasRecaptchaSiteKey?: boolean;
+  whatsappConfigured?: boolean;
+  siteUrlConfigured?: boolean;
+  policiesReviewed?: boolean;
+  anySocialConfigured?: boolean;
+  sampleTeachersCount?: number;
+  lastTrialSaveAt?: string;
+  lastSelfTestOk?: boolean;
+  lastSelfTestAt?: string;
+  publicFallbackReason?: string;
+}
 
 export default function TemplateSetupChecklistPage() {
   const { showToast, admin } = useAdmin();
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
+  const [diagnostics, setDiagnostics] = useState<ChecklistDiagnostics>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [testingTrial, setTestingTrial] = useState(false);
 
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
@@ -118,6 +149,7 @@ export default function TemplateSetupChecklistPage() {
       if (res.ok) {
         const j = await res.json();
         setCompleted(j.completed || {});
+        setDiagnostics(j.diagnostics || {});
       }
     } catch {
       showToast("error", "Could not load template checklist.");
@@ -129,6 +161,26 @@ export default function TemplateSetupChecklistPage() {
   useEffect(() => {
     loadChecklist();
   }, [loadChecklist]);
+
+  const handleTestTrialSave = async () => {
+    setTestingTrial(true);
+    try {
+      const res = await fetch("/api/admin/template-checklist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test_trial_save" }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Trial save self-test failed");
+      showToast("success", j.message || "Trial save & delete self-test passed!");
+      await loadChecklist();
+    } catch (err: any) {
+      showToast("error", err?.message || "Trial saving is failing! Check Firestore rules / service account.");
+      await loadChecklist();
+    } finally {
+      setTestingTrial(false);
+    }
+  };
 
   const toggleItem = async (id: string) => {
     const next = { ...completed, [id]: !completed[id] };
@@ -252,6 +304,68 @@ export default function TemplateSetupChecklistPage() {
             style={{ width: `${pct}%` }}
           />
         </div>
+      </div>
+
+      {/* Live Environment & Lead-Save Diagnostics */}
+      <div className="bg-white dark:bg-[#0b231b] p-5 rounded-2xl border border-gray-200 dark:border-emerald-900/50 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-serif font-bold text-base text-gray-900 dark:text-white">
+              Live Template Diagnostics &amp; Lead-Save Test
+            </h3>
+            <p className="text-xs text-gray-500">
+              Automatically checks Firebase writes, environment configuration, and Spark free-tier readiness.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleTestTrialSave}
+            disabled={testingTrial}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm disabled:opacity-60 shrink-0"
+          >
+            {testingTrial ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            <span>{testingTrial ? "Testing Save..." : "Test Trial Lead Saving"}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+          {[
+            { label: "Firebase Config", ok: Boolean(diagnostics.isFirebaseConfigured) },
+            { label: "Trial Save Healthy", ok: diagnostics.lastSelfTestOk !== false },
+            { label: "WhatsApp Configured", ok: Boolean(diagnostics.whatsappConfigured) },
+            { label: "Social Links Set", ok: Boolean(diagnostics.anySocialConfigured) },
+            { label: "Policies Reviewed", ok: Boolean(diagnostics.policiesReviewed) },
+            { label: "Site URL Customised", ok: Boolean(diagnostics.siteUrlConfigured) },
+            { label: "App Check Key", ok: Boolean(diagnostics.hasRecaptchaSiteKey) },
+            { label: "Admin SDK Key", ok: Boolean(diagnostics.hasServiceAccount) },
+          ].map((d) => (
+            <div
+              key={d.label}
+              className={`px-3 py-2 rounded-xl border font-bold flex items-center justify-between ${
+                d.ok
+                  ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+                  : "bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300"
+              }`}
+            >
+              <span>{d.label}</span>
+              <span>{d.ok ? "OK" : "Pending"}</span>
+            </div>
+          ))}
+        </div>
+
+        {diagnostics.publicFallbackReason && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
+            Public Bundle Fallback Notice: {diagnostics.publicFallbackReason}
+          </div>
+        )}
+        {diagnostics.lastSelfTestOk === false && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-semibold">
+            Warning: Trial lead saving test failed. Deploy firestore.rules or verify Firebase project connectivity before sharing the trial form.
+          </div>
+        )}
+        <p className="text-[11px] text-gray-500">
+          Free-Tier Notes: Image upload uses direct URLs by default on Spark plan (Blaze optional for Storage). Web push notifications are omitted so zero paid/third-party VAPID accounts are needed; use in-app &amp; WhatsApp reminders instead. Back up collections weekly from Firebase / Admin export.
+        </p>
       </div>
 
       {/* Admin Portal Preview Box (Read-Only Impersonation — No Passwords Exposed) */}

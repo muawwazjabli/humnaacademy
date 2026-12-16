@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { TrialBookingPayload } from "@/types";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
+import { createDocumentWithServerTimestamp } from "@/lib/firebase-rest";
 
 export interface FirebaseConfig {
   apiKey: string;
@@ -12,7 +14,6 @@ export interface FirebaseConfig {
 
 /**
  * Reads Firebase configuration from environment variables.
- * Supports both client-facing NEXT_PUBLIC_* and server-side environment variables.
  */
 export function getFirebaseConfig(): FirebaseConfig | null {
   const apiKey =
@@ -56,9 +57,9 @@ export function isFirebaseConfigured(): boolean {
 }
 
 /**
- * Saves a trial booking request to Google Cloud Firestore via official REST API.
- * This runs natively on Next.js serverless functions without heavy SDK dependencies,
- * avoiding npm bundle bloat and local filesystem locking issues.
+ * Saves a trial booking request to Google Cloud Firestore via :commit using
+ * server REQUEST_TIME timestamps so public creates satisfy `createdAt == request.time`
+ * rules both with and without Service Account credentials.
  */
 export async function saveTrialBookingToFirebase(
   data: Partial<TrialBookingPayload>,
@@ -73,73 +74,48 @@ export async function saveTrialBookingToFirebase(
   }
 
   try {
-    const url = config.apiKey
-      ? `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents/trial_requests?key=${config.apiKey}`
-      : `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents/trial_requests`;
+    const docId = `trial-${crypto.randomBytes(6).toString("hex")}`;
+    const saToken = (await getAdminAccessToken().catch(() => null)) || undefined;
 
-    // Map payload into Firestore REST format
-    const firestoreFields = {
-      referenceId: { stringValue: referenceId },
-      fullName: { stringValue: data.fullName || "" },
-      ageGroup: { stringValue: data.ageGroup || "child" },
-      studentAge: { stringValue: data.studentAge || "" },
-      parentName: { stringValue: data.parentName || "" },
-      email: { stringValue: data.email || "" },
-      whatsappNumber: { stringValue: data.whatsappNumber || "" },
-      country: { stringValue: data.country || "Not specified" },
-      preferredCourse: { stringValue: data.preferredCourse || "" },
-      readingLevel: { stringValue: data.readingLevel || "Beginner" },
-      preferredTeacher: { stringValue: data.preferredTeacher || "no_preference" },
-      preferredLanguage: { stringValue: data.preferredLanguage || "English" },
-      preferredDays: {
-        arrayValue: {
-          values: (data.preferredDays || []).map((day) => ({
-            stringValue: day,
-          })),
-        },
-      },
-      preferredTime: { stringValue: data.preferredTime || "Flexible" },
-      trialDate: { stringValue: data.trialDate || "" },
-      trialTime: { stringValue: data.trialTime || data.preferredTime || "" },
-      trialTimezone: { stringValue: data.timeZone || "UTC" },
-      timeZone: { stringValue: data.timeZone || "UTC" },
-      additionalMessage: { stringValue: data.additionalMessage || "" },
-      referralCode: { stringValue: data.referralCode || "" },
-      status: { stringValue: "New" },
-      source: { stringValue: data.source || "Book Trial Page" },
-      createdAt: { timestampValue: new Date().toISOString() },
-      updatedAt: { timestampValue: new Date().toISOString() },
+    const payload: Record<string, unknown> = {
+      referenceId,
+      fullName: String(data.fullName || "").trim().slice(0, 120),
+      ageGroup: data.ageGroup === "adult" ? "adult" : "child",
+      studentAge: String(data.studentAge || "").slice(0, 20),
+      parentName: String(data.parentName || "").trim().slice(0, 120),
+      email: String(data.email || "").trim().slice(0, 120),
+      whatsappNumber: String(data.whatsappNumber || "").trim().slice(0, 25),
+      country: String(data.country || "Not specified").trim().slice(0, 80),
+      preferredCourse: String(data.preferredCourse || "").trim().slice(0, 150),
+      readingLevel: String(data.readingLevel || "Complete Beginner").slice(0, 60),
+      preferredTeacher: String(data.preferredTeacher || "no_preference").slice(0, 60),
+      preferredLanguage: String(data.preferredLanguage || "English").slice(0, 60),
+      preferredDays: Array.isArray(data.preferredDays)
+        ? data.preferredDays.slice(0, 7).map((d) => String(d).slice(0, 20))
+        : [],
+      preferredTime: String(data.preferredTime || "Flexible").slice(0, 60),
+      trialDate: String(data.trialDate || "").slice(0, 20),
+      trialTime: String(data.trialTime || data.preferredTime || "").slice(0, 60),
+      trialTimezone: String(data.timeZone || "UTC").slice(0, 60),
+      timeZone: String(data.timeZone || "UTC").slice(0, 60),
+      classType: data.classType === "small_group" ? "small_group" : "one_on_one",
+      additionalMessage: String(data.additionalMessage || "").trim().slice(0, 1500),
+      referralCode: String(data.referralCode || "").trim().slice(0, 40),
+      status: "New",
+      source: String(data.source || "Book Trial Page").slice(0, 60),
     };
 
-    const saToken = await getAdminAccessToken().catch(() => null);
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-    if (saToken) {
-      headers.Authorization = `Bearer ${saToken}`;
-    }
+    const commitRes = await createDocumentWithServerTimestamp(
+      "trial_requests",
+      payload,
+      docId,
+      saToken
+    );
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        fields: firestoreFields,
-      }),
-    });
-
-    if (res.ok) {
-      const responseData = await res.json();
-      const documentPath = responseData.name || "";
-      const docId = documentPath.split("/").pop() || referenceId;
-      return { success: true, id: docId };
-    } else {
-      const errText = await res.text();
-      console.error("Firestore REST API response error:", res.status, errText);
-      return {
-        success: false,
-        error: `Firestore API error: ${res.statusText} (${res.status})`,
-      };
+    if (commitRes.success) {
+      return { success: true, id: commitRes.id || docId };
     }
+    return { success: false, error: commitRes.error || "Firestore rejected trial request." };
   } catch (error: any) {
     console.error("Firebase connection exception:", error);
     return {

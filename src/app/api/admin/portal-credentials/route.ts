@@ -9,21 +9,25 @@ import {
   adminUpdateAuthPassword,
   generateStrongTempPassword,
 } from "@/lib/firebase-admin-sdk";
-import { getDocument, listCollection, setDocument, updateDocument } from "@/lib/firebase-rest";
+import { getDocument, listCollectionPage, setDocument, updateDocument } from "@/lib/firebase-rest";
 import { StudentRecord, TeacherPrivateRecord, TeacherProfile, WebsiteSettingsData } from "@/types";
-import { ACADEMY_CONFIG, DEFAULT_SITE_URL } from "@/lib/constants";
+import { ACADEMY_CONFIG, resolveSiteUrl } from "@/lib/constants";
+import { verifySameOrigin } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 
 /**
  * WhatsApp One-Time Temporary Password Flow (Admin-initiated ONLY).
  * - Creates/updates Firebase Auth user with a CSPRNG 12-char one-time temporary password.
- * - Supports linking sibling students under a shared parent Firebase Auth UID/email.
- * - Temporary password expires after first use OR 24 hours (`tempPasswordExpiresAt`).
- * - NEVER stores any password in Firestore; returns the temp password ONCE to the admin
- *   in this response so admin can send it on WhatsApp, and logs the action to `activityLogs`.
+ * - Supports linking/unlinking sibling students under a shared parent Firebase Auth UID/email.
+ * - Bumps `sessionVersion` on reset so any previous portal cookie is immediately invalidated.
+ * - NEVER stores any password in Firestore; returns temp password ONCE to admin for WhatsApp.
  */
 export async function POST(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   const auth = await getAuthenticatedAdmin();
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -60,10 +64,8 @@ export async function POST(req: NextRequest) {
       "general",
       auth.authToken
     );
-    const siteUrl = (settingsDoc.doc?.data?.siteUrl && !settingsDoc.doc.data.siteUrl.includes("humnaacademy.com")
-      ? settingsDoc.doc.data.siteUrl
-      : DEFAULT_SITE_URL
-    ).replace(/\/+$/, "");
+    const academyName = settingsDoc.doc?.data?.academyName || ACADEMY_CONFIG.name;
+    const siteUrl = resolveSiteUrl(settingsDoc.doc?.data?.siteUrl, req.nextUrl.origin);
 
     if (role === "student") {
       const docRes = await getDocument<StudentRecord>("students", recordId, auth.authToken);
@@ -93,8 +95,8 @@ export async function POST(req: NextRequest) {
           linkedParentAccount = true;
         }
       } else if (!sharedParentUid && (record.familyId || record.email)) {
-        const allStudents = await listCollection<StudentRecord>("students", auth.authToken, 250);
-        const siblingMatch = allStudents.docs
+        const pg = await listCollectionPage<StudentRecord>("students", auth.authToken, 400);
+        const siblingMatch = pg.docs
           .map((d) => d.data)
           .find(
             (s) =>
@@ -184,6 +186,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const nextVersion = Number(record.sessionVersion || 1) + 1;
       await updateDocument(
         "students",
         recordId,
@@ -194,6 +197,7 @@ export async function POST(req: NextRequest) {
           hasPortalAccount: true,
           mustChangePassword: true,
           tempPasswordExpiresAt: expiresAt,
+          sessionVersion: nextVersion,
           updatedBy: auth.admin.email,
           updatedAt: now,
         },
@@ -210,7 +214,7 @@ export async function POST(req: NextRequest) {
       );
 
       const waDigits = String(record.whatsappNumber || "").replace(/\D/g, "");
-      const waText = `Assalamu Alaikum ${record.parentName || record.fullName}, welcome to ${ACADEMY_CONFIG.name}!\n\nPortal Link: ${siteUrl}/portal/student\nUsername: ${cleanUsername}\nTemporary Password (valid 24 hours, 1-time use): ${tempPassword}\n\nYou will be asked to set your own permanent password immediately upon logging in.`;
+      const waText = `Assalamu Alaikum ${record.parentName || record.fullName}, welcome to ${academyName}!\n\nPortal Link: ${siteUrl}/portal/student\nUsername: ${cleanUsername}\nTemporary Password (valid 24 hours, 1-time use): ${tempPassword}\n\nYou will be asked to set your own permanent password immediately upon logging in.`;
       const whatsappUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}` : null;
 
       return NextResponse.json({
@@ -283,6 +287,7 @@ export async function POST(req: NextRequest) {
         hasPortalAccount: true,
         mustChangePassword: true,
         tempPasswordExpiresAt: expiresAt,
+        sessionVersion: Number(privRes.doc?.data?.sessionVersion || 1) + 1,
         phone: record.phone || privRes.doc?.data?.phone || "",
         email: portalEmail || record.email || privRes.doc?.data?.email || "",
         updatedAt: now,
@@ -299,7 +304,7 @@ export async function POST(req: NextRequest) {
       );
 
       const waDigits = String(privateDoc.phone || "").replace(/\D/g, "");
-      const waText = `Assalamu Alaikum ${displayName}, your ${ACADEMY_CONFIG.name} Teacher Portal login is ready:\n\nPortal Link: ${siteUrl}/portal/teacher\nUsername: ${cleanUsername}\nTemporary Password (valid 24 hours, 1-time use): ${tempPassword}\n\nPlease change it immediately upon login.`;
+      const waText = `Assalamu Alaikum ${displayName}, your ${academyName} Teacher Portal login is ready:\n\nPortal Link: ${siteUrl}/portal/teacher\nUsername: ${cleanUsername}\nTemporary Password (valid 24 hours, 1-time use): ${tempPassword}\n\nPlease change it immediately upon login.`;
       const whatsappUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}` : null;
 
       return NextResponse.json({

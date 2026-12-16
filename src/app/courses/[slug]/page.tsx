@@ -14,16 +14,16 @@ import {
   ArrowLeft,
   GraduationCap
 } from "lucide-react";
-import { COURSES } from "@/data/courses";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
-import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
 import { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
 
 async function findCourse(slug: string) {
   const bundle = await fetchPublicSiteBundle();
-  return bundle.courses.find((c) => c.slug === slug) || COURSES.find((c) => c.slug === slug);
+  const course = bundle.courses.find((c) => c.slug === slug) || null;
+  return { course, settings: bundle.settings };
 }
 
 export async function generateMetadata({
@@ -31,16 +31,18 @@ export async function generateMetadata({
 }: {
   params: { slug: string };
 }): Promise<Metadata> {
-  const course = await findCourse(params.slug);
+  const { course, settings } = await findCourse(params.slug);
   if (!course) {
     return { title: "Course Not Found" };
   }
   return {
     title: course.title,
     description: course.shortDescription,
+    alternates: { canonical: `/courses/${course.slug}` },
     openGraph: {
       title: course.title,
       description: course.shortDescription,
+      siteName: settings?.academyName || "Online Quran Academy",
     },
   };
 }
@@ -50,15 +52,19 @@ export default async function CourseDetailPage({
 }: {
   params: { slug: string };
 }) {
-  const course = await findCourse(params.slug);
+  const { course, settings } = await findCourse(params.slug);
 
   if (!course) {
     notFound();
   }
 
-  const whatsappInquiryUrl = buildWhatsAppLink("course", {
-    courseName: course.title,
-  });
+  const whatsappInquiryUrl = buildWhatsAppLink(
+    "course",
+    { courseName: course.title },
+    settings
+  );
+  const waDigits = (settings?.whatsappNumber || "").replace(/\D/g, "");
+  const phoneDisplay = settings?.phoneDisplay || (waDigits ? `+${waDigits}` : "");
 
   return (
     <div className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
@@ -148,15 +154,17 @@ export default async function CourseDetailPage({
               <span>Book Free Trial for this Course</span>
             </Link>
 
-            <a
-              href={whatsappInquiryUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold text-sm transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-400" />
-              <span>Inquire on WhatsApp</span>
-            </a>
+            {whatsappInquiryUrl && (
+              <a
+                href={whatsappInquiryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold text-sm transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 text-emerald-400" />
+                <span>Inquire on WhatsApp</span>
+              </a>
+            )}
           </div>
         </div>
       </div>
@@ -203,14 +211,17 @@ export default async function CourseDetailPage({
             </ul>
           </section>
 
-          {/* Learning Objectives */}
+            {/* Learning Objectives & Achievements */}
           <section className="bg-white rounded-2xl p-8 border border-brand-border/80 shadow-sm space-y-4">
             <h2 className="font-serif font-bold text-2xl text-gray-900 flex items-center gap-2.5">
               <Award className="w-6 h-6 text-brand-emerald" />
-              <span>Learning Objectives</span>
+              <span>What Students Will Achieve</span>
             </h2>
             <ul className="space-y-2.5">
-              {course.learningObjectives.map((obj, idx) => (
+              {(course.whatYouWillAchieve?.length
+                ? course.whatYouWillAchieve
+                : course.learningObjectives
+              ).map((obj, idx) => (
                 <li key={idx} className="flex items-start gap-2.5 text-sm text-gray-700">
                   <CheckCircle2 className="w-4 h-4 text-brand-goldDark shrink-0 mt-0.5" />
                   <span>{obj}</span>
@@ -312,25 +323,58 @@ export default async function CourseDetailPage({
                 </span>
               </div>
 
+              {course.ageRange && (
+                <div>
+                  <span className="text-gray-400 uppercase tracking-wider block font-semibold mb-1">
+                    Age Range / Fit
+                  </span>
+                  <span className="font-medium text-gray-800 leading-relaxed block">
+                    {course.ageRange}{course.whoIsItFor ? ` — ${course.whoIsItFor}` : ""}
+                  </span>
+                </div>
+              )}
+
               <div>
                 <span className="text-gray-400 uppercase tracking-wider block font-semibold mb-1">
-                  Duration & Frequency
+                  Duration &amp; Weekly Options
                 </span>
                 <span className="font-medium text-gray-800 leading-relaxed block">
                   {course.durationFrequency}
+                  {course.durationWeeks ? ` (~${course.durationWeeks} weeks estimated)` : ""}
+                  {course.classesPerWeekOptions?.length
+                    ? ` • Options: ${course.classesPerWeekOptions.join(", ")}`
+                    : ""}
                 </span>
               </div>
+
+              {course.sampleLessonUrl && (
+                <div>
+                  <span className="text-gray-400 uppercase tracking-wider block font-semibold mb-1">
+                    Sample Lesson Outline / Preview
+                  </span>
+                  <a
+                    href={course.sampleLessonUrl}
+                    target={course.sampleLessonUrl.startsWith("http") ? "_blank" : undefined}
+                    rel={course.sampleLessonUrl.startsWith("http") ? "noopener noreferrer" : undefined}
+                    className="font-semibold text-brand-emerald hover:underline"
+                  >
+                    {course.sampleLessonLabel || "Open Sample Lesson Preview →"}
+                  </a>
+                </div>
+              )}
             </div>
 
-            {/* Pricing placeholder */}
+            {/* Pricing display */}
             <div className="pt-4 border-t border-gray-100 space-y-2">
               <span className="text-gray-400 uppercase tracking-wider block font-semibold text-[11px]">
                 Fee Structure
               </span>
               <div className="p-3 bg-brand-cream/50 rounded-xl border border-brand-border/60 text-xs text-gray-700 space-y-1">
-                <span className="font-bold text-brand-deep block">Configurable Monthly Plans</span>
+                <span className="font-bold text-brand-deep block">
+                  {course.priceDisplay || "Configurable Monthly Plans"}
+                </span>
                 <p className="text-[11px] text-gray-500">
-                  Customized for 2, 3, or 5 classes per week. Contact academy to confirm monthly rate for your country.
+                  Customized for 2, 3, or 5 classes per week. View transparent rates on our Pricing page.
                 </p>
               </div>
             </div>
@@ -338,27 +382,31 @@ export default async function CourseDetailPage({
             {/* CTAs */}
             <div className="space-y-2.5 pt-2">
               <Link
-                href={`/book-trial?course=${course.slug}`}
+                href={`/book-trial?course=${encodeURIComponent(course.slug)}`}
                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-semibold shadow-md transition-colors"
               >
                 <Calendar className="w-4 h-4 text-brand-gold" />
                 <span>Book Free Trial</span>
               </Link>
 
-              <a
-                href={whatsappInquiryUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors"
-              >
-                <MessageCircle className="w-4 h-4 text-emerald-600" />
-                <span>WhatsApp Coordinator</span>
-              </a>
+              {whatsappInquiryUrl && (
+                <a
+                  href={whatsappInquiryUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-600" />
+                  <span>WhatsApp Coordinator</span>
+                </a>
+              )}
             </div>
 
-            <p className="text-[11px] text-gray-400 text-center">
-              Official WhatsApp: +92 301 7291844
-            </p>
+            {phoneDisplay && (
+              <p className="text-[11px] text-gray-400 text-center" dir="ltr">
+                Official WhatsApp: {phoneDisplay}
+              </p>
+            )}
           </div>
         </div>
       </div>

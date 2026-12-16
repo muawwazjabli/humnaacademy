@@ -1,0 +1,10 @@
+TEMPLATE_VERSION=v1.3.0-template
+RELEASE_DATE=2026-12-17
+FRAMEWORK=Next.js 14 + Firebase (Spark Free Tier Compatible) + Vercel (Hobby Free Tier Compatible)
+
+CHANGELOG (v1.3.0-template):
+- White-label template hardening: removed hardcoded academy name, WhatsApp number, domain, and commercial claims fallbacks; all public identity, social links (Facebook, Instagram, YouTube, TikTok, X, LinkedIn), commercial badges, and policy pages driven from Admin Content & Settings.
+- Reliable lead capture: Trial & contact submissions use Firestore server timestamps (:commit REQUEST_TIME), explicit error surfacing with WhatsApp fallback, IP rate-limiting, honeypot fields, and a live Trial-Save Self-Test in Admin Setup Checklist.
+- SSR SEO & Hydration fixes: server-side public bundle hydration, dynamic per-route canonicals & metadata, dynamic PWA manifest (app/manifest.ts), deterministic timezone converter eliminating React hydration mismatches.
+- Security & Auth hardening: fail-closed portal/admin sessions with max age & sessionVersion revocation, exact phone disambiguation on login, teacher daily-report ownership checks, Admin resource input whitelists, CSP/security headers, CSRF origin checks, unified draft/published rules.
+- Parent-Trust & Operations upgrades: per-class pricing math + small-group class format option, expanded Refund/Cancellation/Makeup/Safeguarding policies, structured Sabaq fields (Tajweed focus + next lesson), missed-class alerts & overdue WhatsApp reminders, multi-child family linking, persistent course certificates, admin Referrals panel, and 7 draft blog starter articles.

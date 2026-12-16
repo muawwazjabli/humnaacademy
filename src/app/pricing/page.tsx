@@ -21,8 +21,9 @@ import {
 } from "@/data/pricing";
 import { PricingCard } from "@/components/PricingCard";
 import { TrustBadges } from "@/components/TrustBadges";
-import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
 import { parseNumericFee } from "@/lib/schedule-utils";
+import { trackEvent } from "@/lib/analytics";
 import { useLanguage } from "@/components/LanguageContext";
 import { usePublicData } from "@/components/PublicDataContext";
 
@@ -32,21 +33,36 @@ export default function PricingPage() {
   const [currency, setCurrency] = useState<SupportedCurrency>(
     (settings?.defaultCurrency as SupportedCurrency) || "USD"
   );
+  const [classType, setClassType] = useState<"one_on_one" | "small_group">("one_on_one");
   const [siblingCount, setSiblingCount] = useState(2);
   const [calcPlanIdx, setCalcPlanIdx] = useState(1);
 
   // Auto-detect visitor currency from browser timezone (manual switch always overrides)
   useEffect(() => {
+    let detected: SupportedCurrency | undefined;
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (tz.includes("London")) setCurrency("GBP");
-      else if (tz.includes("Toronto") || tz.includes("Vancouver")) setCurrency("CAD");
-      else if (tz.includes("Australia")) setCurrency("AUD");
-      else if (tz.includes("Karachi") || tz.includes("Lahore")) setCurrency("PKR");
+      if (tz.includes("London")) detected = "GBP";
+      else if (tz.includes("Toronto") || tz.includes("Vancouver")) detected = "CAD";
+      else if (tz.includes("Australia")) detected = "AUD";
+      else if (tz.includes("Karachi") || tz.includes("Lahore")) detected = "PKR";
+      if (detected) setCurrency(detected);
     } catch {
       // ignore
     }
-  }, []);
+    trackEvent("pricing_view", { currency: detected || settings?.defaultCurrency || "USD" });
+  }, [settings?.defaultCurrency]);
+
+  const effectivePlanFee = (plan: (typeof pricingPlans)[number], curr: SupportedCurrency) => {
+    const base = parseNumericFee(plan.monthlyFees[curr] ?? plan.monthlyFees.USD);
+    if (classType === "small_group") {
+      const customGroup = plan.smallGroupMonthlyFees?.[curr];
+      return customGroup ? parseNumericFee(customGroup) : Math.round(base * 0.75 * 100) / 100;
+    }
+    return base;
+  };
+
+  const waPricingHref = buildWhatsAppLink("pricing", undefined, settings);
 
   return (
     <div className="space-y-16 py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -60,18 +76,47 @@ export default function PricingPage() {
         </h1>
         <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
           {t(
-            "Every plan includes a free 30-minute trial session. Fees are billed monthly with no long-term contracts. Choose the pace that best matches your family routine.",
+            "Every plan includes a free 30-minute evaluation class. Fees are billed monthly with transparent per-class pricing.",
             "ہر پیکج میں مفت 30 منٹ ٹرائل کلاس شامل ہے۔ فیس ماہانہ بنیادوں پر وصول کی جاتی ہے۔"
           )}
         </p>
+
+        {/* Class Format Switcher (1-on-1 vs Small Group) */}
+        {settings?.smallGroupEnabled && (
+          <div className="pt-2 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setClassType("one_on_one")}
+              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                classType === "one_on_one"
+                  ? "bg-brand-emerald text-white shadow"
+                  : "bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
+              }`}
+            >
+              1-on-1 Private Classes
+            </button>
+            <button
+              type="button"
+              onClick={() => setClassType("small_group")}
+              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                classType === "small_group"
+                  ? "bg-brand-emerald text-white shadow"
+                  : "bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
+              }`}
+            >
+              Small Group (2-4 Students)
+            </button>
+          </div>
+        )}
 
         {/* Currency Switcher */}
         <div className="pt-4 flex flex-wrap items-center justify-center gap-2">
           {PRICING_CURRENCIES.map((c) => (
             <button
               key={c.code}
+              type="button"
               onClick={() => setCurrency(c.code as SupportedCurrency)}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                 currency === c.code
                   ? "bg-brand-deep text-white shadow-md"
                   : "bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
@@ -86,7 +131,7 @@ export default function PricingPage() {
       {/* Pricing Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         {pricingPlans.map((plan) => (
-          <PricingCard key={plan.id} plan={plan} currency={currency} />
+          <PricingCard key={plan.id} plan={plan} currency={currency} classType={classType} />
         ))}
       </div>
 
@@ -94,7 +139,9 @@ export default function PricingPage() {
       {pricingPlans.length > 0 && (() => {
         const activePlan = pricingPlans[Math.min(calcPlanIdx, pricingPlans.length - 1)] || pricingPlans[0];
         const currMeta = PRICING_CURRENCIES.find((c) => c.code === currency) || PRICING_CURRENCIES[0];
-        const baseFee = parseNumericFee(activePlan.monthlyFees[currency] ?? activePlan.monthlyFees.USD);
+        const baseFee = effectivePlanFee(activePlan, currency);
+        const monthlyClasses = Math.max(1, (Number(activePlan.classesPerWeek) || 3) * 4);
+        const perClassFee = baseFee / monthlyClasses;
         const discountPct = siblingCount >= 3 ? 15 : siblingCount === 2 ? 10 : 0;
         const rawTotal = baseFee * siblingCount;
         const discountedTotal = Math.round(rawTotal * (1 - discountPct / 100) * 100) / 100;
@@ -117,11 +164,14 @@ export default function PricingPage() {
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                 <div>
-                  <label className="font-bold block mb-1 text-gray-700">Number of Students</label>
+                  <label htmlFor="calc-siblings" className="font-bold block mb-1 text-gray-700">
+                    Number of Students
+                  </label>
                   <select
+                    id="calc-siblings"
                     value={siblingCount}
                     onChange={(e) => setSiblingCount(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
                   >
                     <option value={1}>1 Student (Standard Rate)</option>
                     <option value={2}>2 Siblings (10% Family Discount)</option>
@@ -130,20 +180,26 @@ export default function PricingPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold block mb-1 text-gray-700">Plan Tier</label>
+                  <label htmlFor="calc-plan" className="font-bold block mb-1 text-gray-700">
+                    Plan Tier
+                  </label>
                   <select
+                    id="calc-plan"
                     value={calcPlanIdx}
                     onChange={(e) => setCalcPlanIdx(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
                   >
                     {pricingPlans.map((pl, idx) => (
                       <option key={pl.id} value={idx}>
-                        {pl.name} ({currMeta.symbol}{fmt(parseNumericFee(pl.monthlyFees[currency] ?? pl.monthlyFees.USD))}/mo)
+                        {pl.name} ({currMeta.symbol}{fmt(effectivePlanFee(pl, currency))}/mo)
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
+              <p className="text-[11px] font-semibold text-brand-emerald pt-1">
+                Per-class math: {monthlyClasses} classes/month = {currMeta.symbol}{fmt(baseFee)} → {currMeta.symbol}{fmt(perClassFee)} per class
+              </p>
             </div>
             <div className="lg:col-span-5 p-6 rounded-2xl bg-brand-deep text-white text-center space-y-1.5 shadow-md">
               <p className="text-[11px] uppercase tracking-wider text-brand-gold font-bold">Estimated Family Monthly Total</p>
@@ -153,7 +209,9 @@ export default function PricingPage() {
                   Includes {discountPct}% Sibling Discount (You save {currMeta.symbol}{fmt(savedAmount)}/month)
                 </p>
               ) : (
-                <p className="text-xs text-emerald-200">Standard monthly tuition • No hidden fees</p>
+                <p className="text-xs text-emerald-200">
+                  Standard monthly tuition • {settings?.noAutoRenewalEnabled ? (settings.noAutoRenewalNote || "No auto-renewal without confirmation") : "Transparent monthly invoicing"}
+                </p>
               )}
             </div>
           </section>
@@ -167,11 +225,11 @@ export default function PricingPage() {
       <section className="bg-white rounded-3xl p-8 sm:p-12 border border-brand-border/80 shadow-sm space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900">
-            {t("Academy Policies & Discounts", "اکیڈمی کے قواعد و مراعات")}
+            {t("Fees & Academy Policies", "فیس اور اکیڈمی کے قواعد")}
           </h2>
           <p className="text-xs sm:text-sm text-gray-600">
             {t(
-              "Clear, honest guidelines to guarantee a reliable learning partnership for your family.",
+              "Clear, honest guidelines to support a reliable learning partnership for your family.",
               "والدین اور طلباء کے لیے مکمل اور واضح رہنمائی۔"
             )}
           </p>
@@ -200,13 +258,21 @@ export default function PricingPage() {
               {t("Accepted Payment Channels", "ادائیگی کے طریقے")}
             </h3>
             <ul className="space-y-1 text-xs text-gray-600">
-              {PRICING_POLICIES.paymentMethods.map((method, idx) => (
+              {(settings?.paymentBadgesEnabled && (settings.paymentMethodsList?.length || 0) > 0
+                ? settings.paymentMethodsList!
+                : PRICING_POLICIES.paymentMethods
+              ).map((method, idx) => (
                 <li key={idx} className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-brand-emerald shrink-0" />
                   <span>{method}</span>
                 </li>
               ))}
             </ul>
+            {settings?.noAutoRenewalEnabled && (
+              <p className="text-[11px] font-semibold text-brand-emerald pt-1">
+                {settings.noAutoRenewalNote || "No auto-renewal without your confirmation."}
+              </p>
+            )}
           </div>
 
           {/* Refund Policy */}
@@ -215,11 +281,15 @@ export default function PricingPage() {
               <RefreshCw className="w-5 h-5" />
             </div>
             <h3 className="font-serif font-bold text-base text-gray-900">
-              {t("Satisfaction & Refund Policy", "اطمینان اور ریفنڈ پالیسی")}
+              {t("Refund & Cancellation Policy", "ریفنڈ اور منسوخی کی پالیسی")}
             </h3>
             <p className="text-xs text-gray-600 leading-relaxed">
               {PRICING_POLICIES.refundPolicy}
             </p>
+            <div className="flex flex-wrap gap-3 text-xs font-bold text-brand-emerald pt-1">
+              <Link href="/terms#refund" className="hover:underline">Full Refund Policy →</Link>
+              <Link href="/terms#cancellation" className="hover:underline">Cancellation Rules →</Link>
+            </div>
           </div>
 
           {/* Rescheduling & Missed Classes */}
@@ -228,11 +298,15 @@ export default function PricingPage() {
               <Clock className="w-5 h-5" />
             </div>
             <h3 className="font-serif font-bold text-base text-gray-900">
-              {t("Missed Classes & Rescheduling", "کلاس ری شیڈول کرنے کی پالیسی")}
+              {t("Missed Classes & Makeup Policy", "کلاس ری شیڈول کرنے کی پالیسی")}
             </h3>
             <p className="text-xs text-gray-600 leading-relaxed">
               {PRICING_POLICIES.reschedulingPolicy}
             </p>
+            <div className="flex flex-wrap gap-3 text-xs font-bold text-brand-emerald pt-1">
+              <Link href="/terms#makeup" className="hover:underline">Makeup Class Policy →</Link>
+              <Link href="/safeguarding" className="hover:underline">Child Safeguarding →</Link>
+            </div>
           </div>
         </div>
       </section>
@@ -251,18 +325,21 @@ export default function PricingPage() {
         <div className="pt-2 flex flex-wrap justify-center gap-3">
           <Link
             href="/book-trial"
-            className="px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-brand-deep font-bold text-xs sm:text-sm shadow-md"
+            className="min-h-[44px] inline-flex items-center px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-brand-deep font-bold text-xs sm:text-sm shadow-md"
           >
             {t("Book Free Trial", "مفت ٹرائل بک کریں")}
           </Link>
-          <a
-            href={buildWhatsAppLink("pricing")}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm border border-white/20"
-          >
-            {t("WhatsApp Pricing Inquiry", "واٹس ایپ فیس معلوم کریں")}
-          </a>
+          {waPricingHref && (
+            <a
+              href={waPricingHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackEvent("whatsapp_click", { location: "pricing_cta" })}
+              className="min-h-[44px] inline-flex items-center px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm border border-white/20"
+            >
+              {t("WhatsApp Pricing Inquiry", "واٹس ایپ فیس معلوم کریں")}
+            </a>
+          )}
         </div>
       </div>
     </div>

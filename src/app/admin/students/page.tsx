@@ -221,6 +221,52 @@ export default function AdminStudentsPage() {
     loadData();
   }, [loadData]);
 
+  const handleIssueCertificate = async (st: StudentRecord) => {
+    const certId = `CERT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const newCert: NonNullable<StudentRecord["certificates"]>[number] = {
+      id: certId,
+      courseName: st.selectedCourse,
+      issuedAt: new Date().toISOString().slice(0, 10),
+      referenceId: certId,
+      status: "active",
+    };
+    const nextCerts = [...(st.certificates || []), newCert];
+    try {
+      const res = await fetch("/api/admin/resource/students", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: st.id, certificates: nextCerts }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const updated = { ...st, certificates: nextCerts };
+      setProfileView(updated);
+      setStudents((prev) => prev.map((x) => (x.id === st.id ? updated : x)));
+      showToast("success", `Certificate ${certId} issued to ${st.fullName}.`);
+    } catch {
+      showToast("error", "Could not issue certificate.");
+    }
+  };
+
+  const handleToggleRevokeCertificate = async (st: StudentRecord, certId: string) => {
+    const nextCerts: NonNullable<StudentRecord["certificates"]> = (st.certificates || []).map((c) =>
+      c.id === certId ? { ...c, status: c.status === "revoked" ? "active" : "revoked" } : c
+    );
+    try {
+      const res = await fetch("/api/admin/resource/students", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: st.id, certificates: nextCerts }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const updated = { ...st, certificates: nextCerts };
+      setProfileView(updated);
+      setStudents((prev) => prev.map((x) => (x.id === st.id ? updated : x)));
+      showToast("success", "Certificate status updated.");
+    } catch {
+      showToast("error", "Could not update certificate.");
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.fullName || !form.whatsappNumber) {
@@ -298,7 +344,7 @@ export default function AdminStudentsPage() {
 
   const handleExport = () => {
     exportRecordsToCSV(
-      "humna-academy-students",
+      "academy-students",
       [
         { key: "fullName", label: "Student Name" },
         { key: "parentName", label: "Parent/Guardian" },
@@ -809,7 +855,7 @@ export default function AdminStudentsPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold block mb-1">Family ID</label>
+                    <label className="font-semibold block mb-1">Family ID (Link Siblings)</label>
                     <input
                       type="text"
                       placeholder="FAM-01"
@@ -817,6 +863,27 @@ export default function AdminStudentsPage() {
                       onChange={(e) => setForm({ ...form, familyId: e.target.value })}
                       className="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                     />
+                    <select
+                      aria-label="Link existing sibling family"
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) setForm({ ...form, familyId: e.target.value });
+                      }}
+                      className="mt-1 w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] text-[10px]"
+                    >
+                      <option value="">Link to existing family...</option>
+                      {Array.from(
+                        new Map(
+                          students
+                            .filter((x) => x.familyId && x.id !== form.id && !x.isDemo)
+                            .map((x) => [x.familyId!, `${x.familyId} (${x.parentName || x.fullName})`])
+                        ).entries()
+                      ).map(([fid, label]) => (
+                        <option key={fid} value={fid}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -1320,6 +1387,50 @@ export default function AdminStudentsPage() {
                 <p>{profileView.adminNotes}</p>
               </div>
             )}
+
+            {/* Earned Course Certificates (Issue / Revoke) */}
+            <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-900 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-gray-800 dark:text-white">
+                  Issued Certificates ({(profileView.certificates || []).length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleIssueCertificate(profileView)}
+                  className="px-2.5 py-1 rounded-lg bg-brand-deep text-white font-bold text-[11px] hover:bg-brand-emerald"
+                >
+                  + Issue Official Certificate
+                </button>
+              </div>
+              {(profileView.certificates || []).length > 0 && (
+                <div className="space-y-1.5">
+                  {(profileView.certificates || []).map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800"
+                    >
+                      <div>
+                        <span className="font-bold">{c.courseName}</span>
+                        <span className="text-[10px] text-gray-500 block">
+                          {c.issuedAt} • Ref: {c.referenceId} {c.status === "revoked" ? "• REVOKED" : ""}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRevokeCertificate(profileView, c.id)}
+                        className={`px-2 py-1 rounded text-[10px] font-bold ${
+                          c.status === "revoked"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-rose-100 text-rose-700"
+                        }`}
+                      >
+                        {c.status === "revoked" ? "Reissue" : "Revoke"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-emerald-900">
               <div className="flex items-center gap-2">

@@ -3,7 +3,7 @@
 import React, { useRef } from "react";
 import { Award, Printer, X, ShieldCheck, Sparkles } from "lucide-react";
 import { usePublicData } from "./PublicDataContext";
-import { DEFAULT_SITE_URL } from "@/lib/constants";
+import { resolveSiteUrl } from "@/lib/constants";
 
 interface CertificateModalProps {
   open: boolean;
@@ -20,11 +20,12 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
   studentName,
   courseName,
   completionDate = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-  certificateId = `HA-CERT-${Math.floor(100000 + Math.random() * 900000)}`,
+  certificateId = `CERT-${Math.floor(100000 + Math.random() * 900000)}`,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
   const { settings } = usePublicData();
-  const siteUrl = settings?.siteUrl || DEFAULT_SITE_URL;
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
+  const siteUrl = resolveSiteUrl(settings?.siteUrl);
 
   if (!open) return null;
 
@@ -39,7 +40,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
           <div className="flex items-center gap-2">
             <Award className="w-5 h-5 text-brand-gold" />
             <h3 className="font-serif text-lg font-bold text-gray-900 dark:text-white">
-              Official Humna Academy Certificate
+              Official {academyName} Certificate
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -74,7 +75,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
             </p>
             <div className="inline-flex items-center gap-1 text-[11px] font-bold tracking-widest text-brand-goldDark uppercase">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>HUMNA ONLINE QURAN ACADEMY</span>
+              <span>{academyName.toUpperCase()}</span>
               <Sparkles className="w-3.5 h-3.5" />
             </div>
             <h1 className="font-serif text-3xl sm:text-5xl font-extrabold text-brand-deep tracking-wide uppercase">
@@ -104,7 +105,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
           {/* Signatures & Seal */}
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-6 border-t border-brand-gold/30 max-w-2xl mx-auto">
             <div className="text-center sm:text-left space-y-1">
-              <div className="font-script text-xl text-brand-deep italic">Qari M. Rizwan</div>
+              <div className="font-serif text-base font-bold text-brand-deep">{academyName}</div>
               <div className="w-36 h-0.5 bg-gray-400"></div>
               <p className="text-[11px] text-gray-600 font-bold">Academic Director</p>
             </div>
@@ -115,9 +116,9 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
             </div>
 
             <div className="text-center sm:text-right space-y-1">
-              <div className="font-script text-xl text-brand-deep italic">Qari A. Rehman</div>
+              <div className="font-serif text-base font-bold text-brand-deep">Authorized Examiner</div>
               <div className="w-36 h-0.5 bg-gray-400"></div>
-              <p className="text-[11px] text-gray-600 font-bold">Head of Tajweed Faculty</p>
+              <p className="text-[11px] text-gray-600 font-bold">Faculty Assessment Board</p>
             </div>
           </div>
 
@@ -125,7 +126,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
           <div className="flex flex-col sm:flex-row items-center justify-between text-[10px] text-gray-500 pt-4 border-t border-gray-200/60">
             <span>Issue Date: {completionDate}</span>
             <span>Certificate ID: {certificateId}</span>
-            <span>Verify at: {siteUrl}</span>
+            {siteUrl && <span>Verify at: {siteUrl}</span>}
           </div>
         </div>
       </div>

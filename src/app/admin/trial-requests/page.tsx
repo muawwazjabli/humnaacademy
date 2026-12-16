@@ -595,7 +595,7 @@ function TrialRequestsContent() {
                       <td className="px-4 py-3.5 space-y-1">
                         <a
                           href={`https://wa.me/${waClean}?text=${encodeURIComponent(
-                            `Assalamu Alaikum ${req.fullName}, regarding your Humna Academy free trial request (${req.referenceId || ""}) for ${req.preferredCourse}.`
+                            `Assalamu Alaikum ${req.fullName}, regarding your free trial request (${req.referenceId || ""}) for ${req.preferredCourse}.`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -915,6 +915,26 @@ function TrialRequestsContent() {
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                   />
                 </div>
+                {editForm.referralCode && (
+                  <div>
+                    <label className="font-semibold block mb-1">
+                      Referral ({editForm.referralCode}) Reward Status
+                    </label>
+                    <select
+                      value={editForm.referralRewardStatus || "pending"}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          referralRewardStatus: e.target.value === "credited" ? "credited" : "pending",
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="credited">Credited</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* One-Click WhatsApp Follow-Up Templates */}
@@ -934,7 +954,7 @@ function TrialRequestsContent() {
                     },
                     {
                       label: "Stale Lead Follow-Up",
-                      msg: `Assalamu Alaikum ${editForm.parentName || editForm.fullName}, checking in regarding your trial inquiry (${selectedReq.referenceId}) at Humna Academy. Would you like us to reserve a time slot this week?`,
+                      msg: `Assalamu Alaikum ${editForm.parentName || editForm.fullName}, checking in regarding your trial inquiry (${selectedReq.referenceId}). Would you like us to reserve a time slot this week?`,
                     },
                     {
                       label: "Post-Trial Enrollment",
@@ -1042,7 +1062,7 @@ function TrialRequestsContent() {
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(
-                    `Humna Academy Parent Portal\nUsername: ${admitCredsModal.portalUsername}\nTemporary Password: ${admitCredsModal.tempPassword}\n(Please change your password on first login.)`
+                    `Parent Portal\nUsername: ${admitCredsModal.portalUsername}\nTemporary Password: ${admitCredsModal.tempPassword}\n(Please change your password on first login.)`
                   );
                   setCopiedCreds(true);
                   setTimeout(() => setCopiedCreds(false), 2000);

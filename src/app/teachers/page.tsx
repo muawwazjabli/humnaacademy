@@ -13,14 +13,25 @@ import {
   Filter,
 } from "lucide-react";
 import { TeacherCard } from "@/components/TeacherCard";
-import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
 import { useLanguage } from "@/components/LanguageContext";
 import { usePublicData } from "@/components/PublicDataContext";
 
 export default function TeachersPage() {
   const { t } = useLanguage();
-  const { teachers } = usePublicData();
+  const { teachers, settings } = usePublicData();
   const [filterGender, setFilterGender] = useState<string>("All");
+  const academyName = (settings?.academyName || "our academy").trim();
+  const waEmptyHref = buildWhatsAppLink(
+    "general",
+    { customMessage: `Assalamu Alaikum ${academyName}, I am inquiring about a ${filterGender !== "All" ? filterGender + " " : ""}Quran teacher.` },
+    settings
+  );
+  const waBottomHref = buildWhatsAppLink(
+    "general",
+    { customMessage: `Assalamu Alaikum ${academyName}, I would like to inquire about teacher schedules and availability.` },
+    settings
+  );
 
   const filteredTeachers = teachers.filter((tProfile) => {
     if (filterGender === "All") return true;
@@ -108,17 +119,17 @@ export default function TeachersPage() {
               <Calendar className="w-4 h-4 text-brand-gold" />
               <span>{t("Book Free Trial", "مفت ٹرائل لیں")}</span>
             </Link>
-            <a
-              href={buildWhatsAppLink("general", {
-                customMessage: `Assalamu Alaikum Humna Academy, I am inquiring about a ${filterGender !== "All" ? filterGender + " " : ""}Quran teacher.`,
-              })}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-2.5 rounded-xl bg-[#25D366] text-white text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <MessageCircle className="w-4 h-4" />
-              <span>{t("Ask on WhatsApp", "واٹس ایپ پر معلوم کریں")}</span>
-            </a>
+            {waEmptyHref && (
+              <a
+                href={waEmptyHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#25D366] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{t("Ask on WhatsApp", "واٹس ایپ پر معلوم کریں")}</span>
+              </a>
+            )}
           </div>
         </div>
       )}
@@ -206,14 +217,16 @@ export default function TeachersPage() {
           >
             {t("Book Free Trial", "مفت ٹرائل بک کریں")}
           </Link>
-          <a
-            href={buildWhatsAppLink("general", { customMessage: "Assalamu Alaikum Humna Academy, I would like to inquire about teacher schedules and availability." })}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-5 py-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-semibold"
-          >
-            {t("Inquire on WhatsApp", "واٹس ایپ پر پوچھیں")}
-          </a>
+          {waBottomHref && (
+            <a
+              href={waBottomHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center px-5 py-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-semibold"
+            >
+              {t("Inquire on WhatsApp", "واٹس ایپ پر پوچھیں")}
+            </a>
+          )}
         </div>
       </div>
     </div>

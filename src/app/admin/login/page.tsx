@@ -66,7 +66,7 @@ function LoginFormContent() {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-cream/80 hover:text-brand-gold transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Return to Humna Academy</span>
+            <span>Return to Website</span>
           </Link>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-gold/15 text-brand-gold text-[11px] font-semibold border border-brand-gold/30">
             <ShieldCheck className="w-3 h-3" />
@@ -80,7 +80,7 @@ function LoginFormContent() {
             <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto ring-2 ring-brand-gold/50 shadow-lg bg-white">
               <Image
                 src="/logo.jpg"
-                alt="Humna Academy"
+                alt="Academy Admin Logo"
                 width={64}
                 height={64}
                 className="object-cover w-full h-full"
@@ -177,7 +177,7 @@ function LoginFormContent() {
         </div>
 
         <p className="text-center text-[11px] text-brand-cream/60">
-          Humna Academy Secure Administration System • Protected by Firebase Authentication
+          Secure Administration System • Protected by Firebase Authentication
         </p>
       </div>
     </div>

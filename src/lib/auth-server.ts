@@ -108,43 +108,6 @@ export async function signInWithFirebasePassword(
   }
 }
 
-export async function sendFirebasePasswordReset(
-  email: string
-): Promise<{ success: boolean; error?: string }> {
-  const cfg = getFirebaseConfig();
-  if (!cfg?.apiKey) {
-    return { success: false, error: "Firebase API key is not configured." };
-  }
-
-  try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${cfg.apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestType: "PASSWORD_RESET",
-          email: email.trim(),
-        }),
-      }
-    );
-
-    if (!res.ok) {
-      const data = await res.json();
-      const msg = data?.error?.message || "Unable to send password reset email.";
-      if (msg.includes("EMAIL_NOT_FOUND")) {
-        // Avoid enumerating accounts
-        return { success: true };
-      }
-      return { success: false, error: msg };
-    }
-
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || "Failed to contact Firebase Auth." };
-  }
-}
-
 async function refreshFirebaseIdToken(refreshToken: string): Promise<{
   idToken: string;
   refreshToken: string;
@@ -222,13 +185,32 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedContext | nu
     let activeRefreshToken = session.refreshToken;
     let activeExpiresAt = session.expiresAt;
 
-    // Refresh if expired or within 2 minutes of expiry
+    // Refresh if expired or within 2 minutes of expiry and persist refreshed cookie
     if (Date.now() > activeExpiresAt - 120_000 && activeRefreshToken) {
       const refreshed = await refreshFirebaseIdToken(activeRefreshToken);
       if (!refreshed) return null;
       activeIdToken = refreshed.idToken;
       activeRefreshToken = refreshed.refreshToken;
       activeExpiresAt = Date.now() + refreshed.expiresIn * 1000;
+      try {
+        const reEncrypted = encryptSession({
+          uid: session.uid,
+          email: session.email,
+          idToken: activeIdToken,
+          refreshToken: activeRefreshToken,
+          expiresAt: activeExpiresAt,
+          rememberMe: session.rememberMe,
+        });
+        cookieStore.set(SESSION_COOKIE_NAME, reEncrypted, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: session.rememberMe ? 60 * 60 * 24 * 7 : 60 * 60 * 24,
+        });
+      } catch {
+        // Server Component renders cannot mutate cookies; Route Handlers will persist
+      }
     }
 
     // Verify token directly against Firebase Auth
@@ -245,7 +227,7 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedContext | nu
     if (!adminRes.doc) return null;
 
     const adminData = adminRes.doc.data;
-    if (adminData.active === false) return null;
+    if (adminData.active !== true) return null;
 
     return {
       admin: {

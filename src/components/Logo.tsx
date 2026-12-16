@@ -20,9 +20,9 @@ export const Logo: React.FC<LogoProps> = ({
   const { settings } = usePublicData();
   const dimension = size === "sm" ? 38 : size === "lg" ? 56 : 46;
   const logoSrc = settings?.logoUrl || "/logo.jpg";
-  const academyName = settings?.academyName || "Humna Academy";
-  const parts = academyName.split(" ");
-  const firstWord = parts[0] || "Humna";
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
+  const parts = academyName.split(/\s+/);
+  const firstWord = parts[0] || "Quran";
   const restWords = parts.slice(1).join(" ") || "Academy";
 
   return (

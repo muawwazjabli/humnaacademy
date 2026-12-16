@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedAdmin, hasModulePermission, logAdminActivity } from "@/lib/auth-server";
 import { getFirebaseConfig } from "@/lib/firebase";
+import { verifySameOrigin } from "@/lib/csrf";
 
+// Raster formats only (SVG removed for XSS safety, B9)
 const ALLOWED_TYPES = new Set([
   "image/jpeg",
   "image/jpg",
   "image/png",
   "image/webp",
-  "image/svg+xml",
 ]);
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB limit
 
 export async function POST(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   const auth = await getAuthenticatedAdmin();
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -113,9 +118,17 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   const auth = await getAuthenticatedAdmin();
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (!hasModulePermission(auth.admin, "upload")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const cfg = getFirebaseConfig();

@@ -4,15 +4,20 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Metadata } from "next";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
 import { DEFAULT_WEBSITE_CONTENT } from "@/lib/default-content";
+import { resolveSiteUrl } from "@/lib/constants";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description:
-    "How Humna Academy protects student and children's personal information, cookies, retention, and privacy rights.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const bundle = await fetchPublicSiteBundle();
+  const baseUrl = resolveSiteUrl(bundle.settings.siteUrl);
+  return {
+    title: "Privacy Policy",
+    description: `How ${bundle.settings.academyName || "our academy"} protects student and children's personal information, cookies, retention, and privacy rights.`,
+    alternates: baseUrl ? { canonical: `${baseUrl}/privacy-policy` } : { canonical: "/privacy-policy" },
+  };
+}
 
 export default async function PrivacyPolicyPage() {
   const bundle = await fetchPublicSiteBundle();

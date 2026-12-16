@@ -4,8 +4,8 @@ export const FAQS: FAQItem[] = [
   {
     id: "trial-booking-process",
     category: "Trial & Registration",
-    question: "How do I book a free trial class at Humna Academy?",
-    answer: "You can submit the Free Trial form on our website or contact us directly on WhatsApp at +92 301 7291844. Our academic coordinator will connect with you within 24 hours to match you with a teacher and schedule your 30-minute introductory lesson.",
+    question: "How do I book a free trial class?",
+    answer: "You can submit the Free Trial form on our website or contact us via our official WhatsApp channel. Our academic coordinator will connect with you within 24 hours to match you with a teacher and schedule your 30-minute introductory lesson.",
     isPolicyConfirmed: true
   },
   {
@@ -18,7 +18,7 @@ export const FAQS: FAQItem[] = [
   {
     id: "courses-available",
     category: "Courses & Learning",
-    question: "What courses are available at Humna Academy?",
+    question: "What courses are available at the academy?",
     answer: "We offer 13 specialized tracks: Quran Reading (Nazra), Noorani Qaida, Rahmani Qaida, Madani Qaida, Baghdadi Qaida, Tajweed-ul-Quran, Hifz-ul-Quran (Memorization), Ijazah Preparation, Ten Qira'at, Tafseer-ul-Quran, Arabic Language, Islamic Studies, and Daily Duas.",
     isPolicyConfirmed: true
   },
@@ -68,7 +68,7 @@ export const FAQS: FAQItem[] = [
     id: "ijazah-certification-validity",
     category: "Courses & Learning",
     question: "Does enrolling in the Ijazah course guarantee an authentic Sanad?",
-    answer: "No. Ijazah is awarded strictly upon the teacher's scholarly verification that the student has recited the complete Quran with faultless Tajweed and mastered classical theoretical treatises. Humna Academy never issues unearned certifications.",
+    answer: "No. Ijazah is awarded strictly upon the teacher's scholarly verification that the student has recited the complete Quran with faultless Tajweed and mastered classical theoretical treatises. We never issue unearned certifications.",
     isPolicyConfirmed: true
   }
 ];

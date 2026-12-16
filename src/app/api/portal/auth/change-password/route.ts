@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken, adminUpdateAuthPassword } from "@/lib/firebase-admin-sdk";
-import { listCollection, setDocument, updateDocument } from "@/lib/firebase-rest";
+import { queryCollectionByField, setDocument, updateDocument } from "@/lib/firebase-rest";
 import { signInWithFirebasePassword } from "@/lib/auth-server";
-import { getAuthenticatedStudent, getAuthenticatedTeacher } from "@/lib/portal-auth";
+import { verifySameOrigin } from "@/lib/csrf";
+import {
+  encryptPortalSession,
+  getAuthenticatedStudent,
+  getAuthenticatedTeacher,
+  STUDENT_COOKIE_NAME,
+  TEACHER_COOKIE_NAME,
+} from "@/lib/portal-auth";
 import { StudentRecord } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +28,10 @@ function isStrongPassword(pw: string): { valid: boolean; reason?: string } {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   try {
     const { role, currentPassword, newPassword } = await req.json();
 
@@ -83,19 +94,25 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Clear temporary password flags across all siblings sharing this parent authUid
-      const allStudents = await listCollection<StudentRecord>("students", token, 250);
-      const targets = allStudents.docs.filter(
-        (d) => d.id === auth.student.id || (d.data.authUid && d.data.authUid === auth.student.authUid)
+      const nextVersion = Number(auth.student.sessionVersion || 1) + 1;
+      const linkedDocs = await queryCollectionByField<StudentRecord>(
+        "students",
+        "authUid",
+        auth.student.authUid,
+        token,
+        50
       );
-      for (const st of targets) {
+      const targetIds = new Set<string>([auth.student.id, ...linkedDocs.docs.map((d) => d.id)]);
+
+      for (const sid of Array.from(targetIds)) {
         await updateDocument(
           "students",
-          st.id,
+          sid,
           {
             mustChangePassword: false,
             tempPasswordExpiresAt: "",
             passwordUpdatedAt: now,
+            sessionVersion: nextVersion,
             updatedAt: now,
           },
           token
@@ -111,14 +128,29 @@ export async function POST(req: NextRequest) {
           action: "Student/Parent Password Changed",
           module: "Student Portal",
           recordId: auth.student.id,
-          summary: `${auth.student.fullName} completed mandatory/user password change (temporary password invalidated).`,
+          summary: `${auth.student.fullName} completed password change (old sessions revoked).`,
           timestamp: now,
         },
         undefined,
         token
       );
 
-      return NextResponse.json({ success: true, message: "Password updated successfully." });
+      // Re-issue cookie with bumped sessionVersion so current browser stays authenticated while old sessions die
+      const freshToken = encryptPortalSession({
+        ...auth.session,
+        issuedAt: Date.now(),
+        sessionVersion: nextVersion,
+      });
+
+      const res = NextResponse.json({ success: true, message: "Password updated successfully." });
+      res.cookies.set(STUDENT_COOKIE_NAME, freshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+      return res;
     } else {
       const auth = await getAuthenticatedTeacher();
       if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -150,6 +182,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const nextVersion = Number(auth.teacher.sessionVersion || 1) + 1;
       await setDocument(
         "teacherPrivate",
         {
@@ -157,6 +190,7 @@ export async function POST(req: NextRequest) {
           mustChangePassword: false,
           tempPasswordExpiresAt: "",
           passwordUpdatedAt: now,
+          sessionVersion: nextVersion,
           updatedAt: now,
         },
         auth.teacher.id,
@@ -172,16 +206,31 @@ export async function POST(req: NextRequest) {
           action: "Teacher Password Changed",
           module: "Teacher Portal",
           recordId: auth.teacher.id,
-          summary: `Teacher ${auth.teacher.name} changed portal password (temporary password invalidated).`,
+          summary: `Teacher ${auth.teacher.name} completed password change (old sessions revoked).`,
           timestamp: now,
         },
         undefined,
         token
       );
 
-      return NextResponse.json({ success: true, message: "Password updated successfully." });
+      const freshToken = encryptPortalSession({
+        ...auth.session,
+        issuedAt: Date.now(),
+        sessionVersion: nextVersion,
+      });
+
+      const res = NextResponse.json({ success: true, message: "Password updated successfully." });
+      res.cookies.set(TEACHER_COOKIE_NAME, freshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+      return res;
     }
-  } catch {
-    return NextResponse.json({ error: "Failed to update password." }, { status: 500 });
+  } catch (err: any) {
+    console.error("Portal change password error:", err);
+    return NextResponse.json({ error: "Failed to change password." }, { status: 500 });
   }
 }

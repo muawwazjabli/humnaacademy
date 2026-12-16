@@ -13,9 +13,13 @@ export interface PortalSessionPayload {
   name: string;
   username: string;
   issuedAt: number;
+  sessionVersion?: number;
   isAdminPreview?: boolean;
   isDemoSession?: boolean;
 }
+
+const MAX_PORTAL_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_DEMO_SESSION_MS = 6 * 60 * 60 * 1000;
 
 export function stripSecrets<T extends Record<string, any>>(record: T): T {
   const copy = { ...record };
@@ -105,7 +109,11 @@ export function decryptPortalSession(token: string): PortalSessionPayload | null
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
-    return JSON.parse(decrypted.toString("utf8")) as PortalSessionPayload;
+    const parsed = JSON.parse(decrypted.toString("utf8")) as PortalSessionPayload;
+    if (!parsed || typeof parsed.issuedAt !== "number") return null;
+    const maxAge = parsed.isDemoSession ? MAX_DEMO_SESSION_MS : MAX_PORTAL_SESSION_MS;
+    if (Date.now() - parsed.issuedAt > maxAge) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -136,11 +144,17 @@ export async function getAuthenticatedStudent(activeChildId?: string | null): Pr
   // Strict demo isolation: demo cookie can only ever bind to a demo student
   if (session.isDemoSession && !primaryStudent.isDemo) return null;
   if (primaryStudent.status === "Inactive" && !session.isAdminPreview) return null;
+  // Session revocation check (bumped on password reset/change)
+  if (!session.isAdminPreview && !isDemoSession) {
+    const expectedVersion = Number(primaryStudent.sessionVersion || 1);
+    const tokenVersion = Number(session.sessionVersion || 1);
+    if (tokenVersion !== expectedVersion) return null;
+  }
 
   // Resolve siblings linked under the same Firebase Auth UID or familyId (excluding demo mixing)
   let siblings: StudentRecord[] = [primaryStudent];
   if (!isDemoSession && (primaryStudent.authUid || primaryStudent.familyId)) {
-    const allStudents = await listCollection<StudentRecord>("students", token || undefined, 250);
+    const allStudents = await listCollection<StudentRecord>("students", token || undefined, 500);
     const matched = allStudents.docs
       .map((d) => stripSecrets({ ...d.data, id: d.id }))
       .filter((s) => {
@@ -205,8 +219,13 @@ export async function getAuthenticatedTeacher(): Promise<{
   const isDemoSession = Boolean(session.isDemoSession || mergedTeacher.isDemo);
   if (session.isDemoSession && !mergedTeacher.isDemo) return null;
   if (mergedTeacher.status === "draft" && !session.isAdminPreview && !mergedTeacher.isDemo) return null;
+  if (!session.isAdminPreview && !isDemoSession) {
+    const expectedVersion = Number(mergedTeacher.sessionVersion || 1);
+    const tokenVersion = Number(session.sessionVersion || 1);
+    if (tokenVersion !== expectedVersion) return null;
+  }
 
-  const sRes = await listCollection<StudentRecord>("students", token || undefined, 250);
+  const sRes = await listCollection<StudentRecord>("students", token || undefined, 500);
   const students = sRes.docs
     .map((d) => stripSecrets({ ...d.data, id: d.id }))
     .filter((s) => {

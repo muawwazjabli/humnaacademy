@@ -85,6 +85,23 @@ export default function AdminTodayPage() {
     [fees, todayIso, todayDayNum]
   );
 
+  const missedAbsentAlerts = useMemo(() => {
+    const absReports = reports.filter((r) => r.attendance === "Absent");
+    const latestByStudent = new Map<string, DailyClassReport>();
+    for (const r of absReports) {
+      const prev = latestByStudent.get(r.studentId);
+      if (!prev || (r.date || "") > (prev.date || "")) {
+        latestByStudent.set(r.studentId, r);
+      }
+    }
+    return Array.from(latestByStudent.values())
+      .map((rep) => ({
+        report: rep,
+        student: students.find((s) => s.id === rep.studentId),
+      }))
+      .filter((x) => Boolean(x.student));
+  }, [reports, students]);
+
   const atRiskStudents = useMemo(() => {
     return students
       .filter((s) => s.status === "Active")
@@ -224,12 +241,35 @@ export default function AdminTodayPage() {
                   Students →
                 </Link>
               </div>
-              {atRiskStudents.length === 0 ? (
-                <p className="text-xs text-gray-500 py-6 text-center">No at-risk flags today (good attendance &amp; fees up to date).</p>
+              {atRiskStudents.length === 0 && missedAbsentAlerts.length === 0 ? (
+                <p className="text-xs text-gray-500 py-6 text-center">No at-risk or missed-class flags today (good attendance &amp; fees up to date).</p>
               ) : (
                 <div className="space-y-2 text-xs">
+                  {missedAbsentAlerts.map(({ report, student }) => {
+                    if (!student) return null;
+                    const waNum = String(student.whatsappNumber || "").replace(/\D/g, "");
+                    const msg = `Assalamu Alaikum ${student.parentName || student.fullName}, we noticed ${student.fullName} missed the scheduled class on ${report.date}. Let us know if everything is alright or if you would like a makeup slot.`;
+                    return (
+                      <div key={`abs-${report.id}`} className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-gray-900 dark:text-white">{student.fullName} — Absent ({report.date})</p>
+                          <p className="text-[11px] text-amber-800 dark:text-amber-300">Missed class alert</p>
+                        </div>
+                        {waNum && (
+                          <a
+                            href={`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-[#25D366] text-white font-bold inline-flex items-center gap-1 shrink-0"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> Alert Parent
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
                   {atRiskStudents.map(({ student, reasons }) => {
-                    const msg = `Assalamu Alaikum ${student.parentName || student.fullName}, checking in from Humna Academy regarding ${student.fullName} (${reasons.join(", ")}). Please let us know how we can support your routine.`;
+                    const msg = `Assalamu Alaikum ${student.parentName || student.fullName}, checking in regarding ${student.fullName} (${reasons.join(", ")}). Please let us know how we can support your routine.`;
                     return (
                       <div key={student.id} className="p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-900 flex items-center justify-between gap-2">
                         <div>

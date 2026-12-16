@@ -94,11 +94,13 @@ export interface FirestoreDoc<T = Record<string, any>> {
   updateTime?: string;
 }
 
-function getBaseUrl(): { baseUrl: string; apiKey: string } | null {
+function getBaseUrl(): { baseUrl: string; rootPath: string; apiKey: string } | null {
   const config = getFirebaseConfig();
   if (!config || !config.projectId) return null;
+  const rootPath = `projects/${config.projectId}/databases/(default)/documents`;
   return {
-    baseUrl: `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents`,
+    baseUrl: `https://firestore.googleapis.com/v1/${rootPath}`,
+    rootPath,
     apiKey: config.apiKey || "",
   };
 }
@@ -310,6 +312,163 @@ export async function updateDocument<T = Record<string, any>>(
     };
   } catch (err: any) {
     return { success: false, error: err?.message || "Firestore update exception" };
+  }
+}
+
+/**
+ * Create a new document using Firestore :commit with REQUEST_TIME server timestamps
+ * so public creates satisfy `createdAt == request.time` rules even without a Service Account.
+ */
+export async function createDocumentWithServerTimestamp<T = Record<string, any>>(
+  collection: string,
+  data: Record<string, unknown>,
+  docId: string,
+  authToken?: string
+): Promise<{ success: boolean; id?: string; error?: string }> {
+  const cfg = getBaseUrl();
+  if (!cfg) return { success: false, error: "Firebase not configured" };
+
+  try {
+    const cleanPayload: Record<string, unknown> = { ...data };
+    delete cleanPayload.createdAt;
+    delete cleanPayload.updatedAt;
+
+    const keyParam = cfg.apiKey ? `?key=${cfg.apiKey}` : "";
+    const commitUrl = `${cfg.baseUrl}:commit${keyParam}`;
+    const docName = `${cfg.rootPath}/${collection}/${encodeURIComponent(docId)}`;
+
+    const res = await fetch(commitUrl, {
+      method: "POST",
+      headers: buildHeaders(authToken),
+      body: JSON.stringify({
+        writes: [
+          {
+            currentDocument: { exists: false },
+            update: {
+              name: docName,
+              fields: toFirestoreFields(cleanPayload),
+            },
+            updateTransforms: [
+              { fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" },
+              { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" },
+            ],
+          },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      return { success: false, error: `Firestore commit error (${res.status}): ${errText}` };
+    }
+
+    return { success: true, id: docId };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Firestore commit exception" };
+  }
+}
+
+/**
+ * Query a collection by exact string equality using structured :runQuery (avoids 250-doc table scans).
+ */
+export async function queryCollectionByField<T = Record<string, any>>(
+  collection: string,
+  field: string,
+  value: string,
+  authToken?: string,
+  limit = 50
+): Promise<{ docs: FirestoreDoc<T>[]; error?: string }> {
+  const cfg = getBaseUrl();
+  if (!cfg) return { docs: [], error: "Firebase not configured" };
+
+  try {
+    const keyParam = cfg.apiKey ? `?key=${cfg.apiKey}` : "";
+    const res = await fetch(`${cfg.baseUrl}:runQuery${keyParam}`, {
+      method: "POST",
+      headers: buildHeaders(authToken),
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: collection }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: field },
+              op: "EQUAL",
+              value: { stringValue: value },
+            },
+          },
+          limit,
+        },
+      }),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      return { docs: [], error: `Firestore query error (${res.status}): ${errText}` };
+    }
+
+    const rows = (await res.json()) as Array<{ document?: any }>;
+    const docs: FirestoreDoc<T>[] = rows
+      .filter((r) => Boolean(r.document?.name))
+      .map((r) => {
+        const d = r.document;
+        const id = (d.name || "").split("/").pop() || "";
+        return {
+          id,
+          data: { id, ...fromFirestoreFields(d.fields) } as T,
+          createTime: d.createTime,
+          updateTime: d.updateTime,
+        };
+      });
+
+    return { docs };
+  } catch (err: any) {
+    return { docs: [], error: err?.message || "Firestore query exception" };
+  }
+}
+
+/**
+ * Paginated listCollectionPage using Firestore REST pageToken for cursor pagination.
+ */
+export async function listCollectionPage<T = Record<string, any>>(
+  collection: string,
+  authToken?: string,
+  pageSize = 50,
+  pageToken?: string
+): Promise<{ docs: FirestoreDoc<T>[]; nextPageToken?: string; error?: string }> {
+  const cfg = getBaseUrl();
+  if (!cfg) return { docs: [], error: "Firebase not configured" };
+
+  try {
+    const queryParams = new URLSearchParams({ pageSize: String(pageSize) });
+    if (cfg.apiKey) queryParams.set("key", cfg.apiKey);
+    if (pageToken) queryParams.set("pageToken", pageToken);
+
+    const res = await fetch(`${cfg.baseUrl}/${collection}?${queryParams.toString()}`, {
+      method: "GET",
+      headers: buildHeaders(authToken),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      return { docs: [], error: `Firestore GET ${collection} error (${res.status}): ${errText}` };
+    }
+
+    const json = await res.json();
+    const docs: FirestoreDoc<T>[] = (json.documents || []).map((d: any) => {
+      const id = (d.name || "").split("/").pop() || "";
+      return {
+        id,
+        data: { id, ...fromFirestoreFields(d.fields) } as T,
+        createTime: d.createTime,
+        updateTime: d.updateTime,
+      };
+    });
+
+    return { docs, nextPageToken: json.nextPageToken };
+  } catch (err: any) {
+    return { docs: [], error: err?.message || "Firestore list page exception" };
   }
 }
 

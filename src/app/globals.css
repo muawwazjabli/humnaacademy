@@ -64,9 +64,15 @@
   line-height: 2;
 }
 
-/* High Contrast Brand Gold for Light Backgrounds */
+/* High Contrast Brand Gold for Light Backgrounds (>=4.5:1 AA against cream/white) */
 :root:not(.dark) .text-brand-gold {
-  color: #96742a;
+  color: #7c5c16;
+}
+
+/* Global accessible keyboard focus indicator (B11) */
+:focus-visible {
+  outline: 2px solid var(--brand-emerald, #16845B);
+  outline-offset: 2px;
 }
 
 /* Hide horizontal scrollbars while keeping touch swipe */

@@ -1,41 +1,61 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { getDocument } from "@/lib/firebase-rest";
-import { seedOrResetDemoDataset } from "@/lib/demo-seed";
 import {
+  decryptPortalSession,
   encryptPortalSession,
   STUDENT_COOKIE_NAME,
   TEACHER_COOKIE_NAME,
 } from "@/lib/portal-auth";
+import { checkRateLimit, isHoneypotTripped } from "@/lib/rate-limit";
 import { StudentRecord, TeacherProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
- * Public Demo Showcase Login:
+ * Public Demo Showcase Login (B1 / B13):
+ * - Rate-limited per IP and honeypot-guarded.
  * - Strictly isolated to records with `isDemo === true` (`student-demo` / `teacher-demo`).
- * - Read-only (`isDemoSession: true` blocks all mutations).
- * - Automatically resets the demo dataset if more than 24 hours have passed since last reset.
+ * - Never triggers unauthenticated demo DB reset (resets are admin-only).
+ * - Guards against silently overwriting a live non-demo portal session cookie unless `overwriteConfirmed: true`.
  */
 export async function POST(req: NextRequest) {
   try {
-    const { role } = await req.json();
+    const rate = checkRateLimit(req, "demo_login", 20, 5 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many demo login attempts. Please retry in ${rate.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
+    const body = await req.json();
+    if (isHoneypotTripped(body)) {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    }
+
+    const { role, overwriteConfirmed = false } = body || {};
     if (!role || !["student", "teacher"].includes(role)) {
       return NextResponse.json({ error: "Invalid demo role." }, { status: 400 });
     }
 
-    const token = await getAdminAccessToken();
-
-    // Daily automatic reset if settings/demoState is missing or older than 24 hours
-    const demoState = await getDocument<{ lastResetAt?: string }>("settings", "demoState", token || undefined);
-    const lastResetMs = demoState.doc?.data?.lastResetAt
-      ? Date.parse(demoState.doc.data.lastResetAt)
-      : 0;
-    if (!lastResetMs || Date.now() - lastResetMs > ONE_DAY_MS) {
-      await seedOrResetDemoDataset(token || undefined, true).catch(() => {});
+    // Warn before overwriting an active real (non-demo) portal session
+    const cookieName = role === "student" ? STUDENT_COOKIE_NAME : TEACHER_COOKIE_NAME;
+    const existingRaw = req.cookies.get(cookieName)?.value;
+    if (existingRaw && !overwriteConfirmed) {
+      const existingSession = decryptPortalSession(existingRaw);
+      if (existingSession && !existingSession.isDemoSession) {
+        return NextResponse.json(
+          {
+            requiresConfirmation: true,
+            error: `You are currently signed in to a real ${role} portal (${existingSession.name}). Launching the demo will replace your active ${role} session cookie.`,
+          },
+          { status: 409 }
+        );
+      }
     }
+
+    const token = await getAdminAccessToken();
 
     if (role === "student") {
       const res = await getDocument<StudentRecord>("students", "student-demo", token || undefined);
@@ -53,6 +73,7 @@ export async function POST(req: NextRequest) {
         name: demo.fullName,
         username: demo.portalUsername || "demo.student",
         issuedAt: Date.now(),
+        sessionVersion: 1,
         isAdminPreview: false,
         isDemoSession: true,
       });
@@ -82,6 +103,7 @@ export async function POST(req: NextRequest) {
         name: demo.name,
         username: demo.portalUsername || "demo.teacher",
         issuedAt: Date.now(),
+        sessionVersion: 1,
         isAdminPreview: false,
         isDemoSession: true,
       });

@@ -97,7 +97,7 @@ export default function AdminCoursesPage() {
       const res = await fetch("/api/admin/seed", { method: "POST" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
-      showToast("success", `Preloaded ${json.seeded.courses} Humna Academy courses to Firebase.`);
+      showToast("success", `Preloaded ${json.seeded.courses} starter courses to Firebase.`);
       await loadCourses();
     } catch (err: any) {
       showToast("error", err?.message || "Failed to preload courses.");
@@ -254,7 +254,7 @@ export default function AdminCoursesPage() {
   return (
     <AdminShell
       title="Course Management"
-      subtitle="Add, edit, publish, reorder, and customize all Humna Academy courses dynamically."
+      subtitle="Add, edit, publish, reorder, and customize all academy courses dynamically."
       actions={
         <>
           {courses.length === 0 && (

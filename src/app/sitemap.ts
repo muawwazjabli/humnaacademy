@@ -1,13 +1,18 @@
 import { MetadataRoute } from "next";
+import { headers } from "next/headers";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
-import { DEFAULT_SITE_URL } from "@/lib/constants";
+import { resolveSiteUrl } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const hdrs = headers();
+  const host = hdrs.get("x-forwarded-host") || hdrs.get("host") || "";
+  const proto = hdrs.get("x-forwarded-proto") || "https";
+  const requestOrigin = host ? `${proto}://${host}` : "";
+
   const bundle = await fetchPublicSiteBundle();
-  const rawUrl = (bundle.settings?.siteUrl || "").trim();
-  const baseUrl = (!rawUrl || rawUrl.includes("humnaacademy.com") ? DEFAULT_SITE_URL : rawUrl).replace(/\/+$/, "");
+  const baseUrl = resolveSiteUrl(bundle.settings?.siteUrl, requestOrigin) || "https://example.com";
   const fallbackDate = new Date().toISOString();
 
   const staticPages = [

@@ -12,15 +12,20 @@ import {
   ShieldCheck,
   ArrowLeft,
 } from "lucide-react";
-import { ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
+import { usePublicData } from "./PublicDataContext";
 
 export const PortalForgotPasswordPanel: React.FC<{
   role: "student" | "teacher";
   onBack: () => void;
 }> = ({ role, onBack }) => {
+  const { settings } = usePublicData();
   const roleLabel = role === "student" ? "Student / Parent" : "Teacher";
-  const waMsg = `Assalamu Alaikum ${ACADEMY_CONFIG.name}, I forgot my ${roleLabel} Portal password. Please issue a new one-time temporary password on WhatsApp.`;
-  const waHref = `https://wa.me/${ACADEMY_CONFIG.whatsappRaw}?text=${encodeURIComponent(waMsg)}`;
+  const academyName = (settings?.academyName || "our academy").trim();
+  const waMsg = `Assalamu Alaikum ${academyName}, I forgot my ${roleLabel} Portal password. Please issue a new one-time temporary password on WhatsApp.`;
+  const waHref = buildWhatsAppLink("general", { customMessage: waMsg }, settings);
+  const waDigits = (settings?.whatsappNumber || "").replace(/\D/g, "");
+  const phoneLabel = settings?.phoneDisplay || (waDigits ? `+${waDigits}` : "");
 
   return (
     <div className="space-y-4">
@@ -36,15 +41,21 @@ export const PortalForgotPasswordPanel: React.FC<{
         </p>
       </div>
 
-      <a
-        href={waHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="w-full py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-colors"
-      >
-        <MessageCircle className="w-4 h-4 fill-white" />
-        <span>Contact Academy on WhatsApp (<span dir="ltr">{ACADEMY_CONFIG.phone}</span>)</span>
-      </a>
+      {waHref ? (
+        <a
+          href={waHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-colors"
+        >
+          <MessageCircle className="w-4 h-4 fill-white" />
+          <span>Contact Academy on WhatsApp{phoneLabel ? ` (${phoneLabel})` : ""}</span>
+        </a>
+      ) : (
+        <p className="text-xs text-center text-gray-500">
+          Please contact your academy coordinator to request a temporary password.
+        </p>
+      )}
 
       <button
         type="button"

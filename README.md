@@ -1,175 +1,74 @@
-# Humna Academy - Official Website & Learning Platform
+# Online Quran Academy — Model Website Template (`v1.3.0-template`)
 
-A modern, responsive, and production-ready web application for **Humna Academy**, an online Quran and Islamic education academy serving international students across Pakistan, the UK, the USA, Canada, Australia, and worldwide.
-
----
-
-## 1. Academy Overview
-
-- **Academy Name:** Humna Academy
-- **Business Type:** Online Quran Academy and Islamic Education
-- **Official Contact & WhatsApp:** `+92 301 7291844`
-- **WhatsApp Link:** [https://wa.me/923017291844](https://wa.me/923017291844)
-- **Official Social Media Channels:**
-  - Facebook: [https://www.facebook.com/humnaacademy/](https://www.facebook.com/humnaacademy/)
-  - YouTube: [https://www.youtube.com/@humnaacademy](https://www.youtube.com/@humnaacademy)
-  - TikTok: [https://www.tiktok.com/@humnaacademy](https://www.tiktok.com/@humnaacademy)
-  - Instagram: [https://www.instagram.com/humnaacademy/](https://www.instagram.com/humnaacademy/)
-
-> **Integrity & Transparency:** This application adheres strictly to honest representation. No fake reviews, artificial star ratings, or invented teacher credentials are used. Unverified data is explicitly marked as structured placeholders awaiting verified roster details from the academy.
+A production-ready, free-tier compatible **Next.js 14 + Firebase + Vercel** template for online Quran & Islamic education academies. Built to teach and deploy a complete academy website on **Firebase Spark (Free)** + **Vercel Hobby (Free)** without paid infrastructure dependencies.
 
 ---
 
-## 2. Technology Stack & Features
+## 1. Key Platform Features
 
-- **Framework:** Next.js 14 (App Router) with TypeScript
-- **Styling:** Tailwind CSS with custom Islamic palette:
-  - Deep Islamic Green: `#123F32`
-  - Emerald Green: `#16845B`
-  - Warm Cream: `#F6F0E4`
-  - Gold Accents: `#C5A15A`
-- **Icons:** Lucide Icons
-- **Bilingual & RTL:** Interactive language switcher supporting English (LTR) and Urdu (RTL) with appropriate font fallbacks.
-- **WhatsApp Integration:** Floating responsive widget with contextual prefilled templates (Trial, Courses, Pricing, General).
-- **Trial Booking Workflow:** Complete 14-field accessible form with instant client validation, server-side validation, duplicate submission protection, and instant WhatsApp forwarding.
-- **Course Catalog:** 13 detailed courses with individual SEO-optimized pages, curriculum outlines, and FAQs.
-- **Portals Foundation:** Scalable architectural foundations for Student and Admin dashboards.
+### Public Website (SEO, Multilingual & Conversion)
+- **Languages & RTL:** English (LTR), Urdu (RTL), Arabic (RTL) with pre-paint direction setup and phone numbers forced LTR inside RTL.
+- **Course Catalog:** 13 pre-structured Quran & Islamic Studies tracks (`Noorani Qaida`, `Rahmani Qaida`, `Madani Qaida`, `Baghdadi Qaida`, `Nazra`, `Tajweed`, `Hifz`, `Ijazah`, `Ten Qira'at`, `Tafseer`, `Arabic`, `Islamic Studies`, `Daily Duas`) with dynamic module editors, duration, target learner details, and Course Finder quiz.
+- **Transparent Pricing:** Auto-detected + manually switchable currencies (`USD`, `GBP`, `CAD`, `AUD`, `PKR`), explicit per-class math, interactive Sibling Discount Calculator, optional Small Group (2–4 students) toggle, and clickable policy links (`/terms#refund`, `/terms#cancellation`, `/terms#makeup`, `/safeguarding`).
+- **Lead-First Trial Form:** Auto-detected timezone, teacher availability slot generation in the visitor's local timezone, explicit consent checkbox, honeypot & IP rate-limit protection, Google Calendar add link, and prefilled WhatsApp confirmation deep link.
+- **Server-Side SEO & PWA:** Dynamic metadata, canonical tags, dynamic `app/manifest.ts`, `sitemap.ts`, and `robots.ts` driven by your own domain in Admin settings.
+- **Read-Only Interactive Demo:** One-click Demo Student, Demo Teacher, and Demo Admin (`/portal/demo-admin`) isolated to `isDemo == true` data and never mixed with real academy records.
 
----
-
-## 3. Implemented Course Catalog (13 Courses)
-
-1. **Quran Reading Course (Nazra):** Fluent reading with correct pronunciation.
-2. **Noorani Qaida:** Foundational phonetics, Arabic letters, and vowels.
-3. **Rahmani Qaida:** Structured primer with simplified orthography.
-4. **Madani Qaida:** Comprehensive primer with Tajweed rule explanations.
-5. **Baghdadi Qaida:** Traditional classical spelling and rhythmic reading.
-6. **Tajweed-ul-Quran:** Articulation points (*Makharij*), characteristics (*Sifaat*), and recitation rules.
-7. **Hifz-ul-Quran:** Memorization program with *Sabaq*, *Sabqi*, and *Manzil* tracking.
-8. **Ijazah Preparation Course:** Advanced recitation with verified Sanad requirements and strict prerequisites.
-9. **Ten Qira'at Course:** Advanced canonical transmissions (*Riwayat*) with scholarly prerequisites.
-10. **Tafseer-ul-Quran:** Contextual meanings, *Asbab al-Nuzul*, and practical reflections.
-11. **Arabic Language:** Quranic grammar (*Nahw* & *Sarf*), vocabulary, and conversational foundations.
-12. **Islamic Studies:** Aqeedah, Salah, Seerah, and Akhlaq for youth and adults.
-13. **Daily Duas:** Masnoon supplications with meanings and memorization.
+### Academy Operations & Portals
+- **Account Security Model:** Trial submissions create leads only. Accounts are created by Admin upon admission with a 24-hour one-time temporary password delivered via WhatsApp and forced password change on first login (no unverified email-reset flow).
+- **Student / Parent Portal:** Multi-child switcher (`familyId`), next-class countdown + live class join link, structured timetable, daily Sabaq Diary with micro-homework done-toggle, 30-Juz progress & badges, exam results, printable Fee Receipts/Invoices, monthly Progress Report PDFs, absence/reschedule/teacher-change requests, persistent Course Certificates, and safe Admin-moderated messaging.
+- **Teacher Portal:** Today's schedule, assigned students, structured daily Sabaq Diary form (`Sabaq`, `Sabqi`, `Manzil`, `Tajweed Focus`, `Next Lesson`, `Micro-Homework`), exam grading, weekly availability editor, and class cancellation requests.
+- **Admin Console:** Today's Operations Desk (classes, trials, due fees, missed-class alerts, at-risk learners), Lead Pipeline with aging indicators & WhatsApp templates, Sibling-Discounted Fee Ledger + Invoices/Receipts, Substitute Teacher Flow, Monthly Parent Reports, Referrals Tracker, Setup Checklist with live diagnostics + Trial-Save Self-Test, and one-click Demo Reset / Clear Demo Data.
 
 ---
 
-## 4. Getting Started & Local Installation
+## 2. Getting Started & Deployment (100% Free Tier)
 
 ### Prerequisites
-- Node.js LTS (v18.17+ or v20+)
-- npm or pnpm
+- Node.js 18+ / 20+
+- A free [Firebase](https://firebase.google.com/) project (**Spark Plan**)
+- A free [Vercel](https://vercel.com/) account (**Hobby Plan**)
 
-### Installation
+### Local Setup
 ```bash
-# Clone or navigate to the repository
-cd humnaacademy
-
-# Install dependencies
 npm install
-
-# Start development server
+cp .env.example .env.local
+# Fill .env.local values (see .env.example for required vs optional variables)
 npm run dev
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) in your web browser.
-
----
-
-## 5. Environment Variables & Database Setup
-
-Copy `.env.example` to `.env.local`:
+Create your initial Super Admin account securely (prompts for password cleanly without CLI argument leakage):
 ```bash
-cp .env.example .env.local
+node scripts/setup-admin.mjs
 ```
 
-### Standalone / Demo Mode (Default)
-If no database credentials are provided, the application automatically runs in **Demo Mode**:
-- Trial requests are validated on the server.
-- The user is issued a unique Reference ID (e.g., `HA-104921`).
-- The user is presented with a 1-click option to forward the booking directly to the official academy WhatsApp (`+92 301 7291844`).
-
-### Connecting Supabase (Production Mode)
-To store trial bookings in a persistent PostgreSQL database:
-
-1. Create a project on [Supabase](https://supabase.com).
-2. Set the following in `.env.local`:
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-```
-
-3. Run the following SQL migration in your Supabase SQL Editor:
-```sql
-create table if not exists trial_requests (
-  id uuid primary key default gen_random_uuid(),
-  reference_id text not null,
-  full_name text not null,
-  age_group text not null,
-  parent_name text,
-  email text,
-  whatsapp_number text not null,
-  country text,
-  preferred_course text not null,
-  reading_level text,
-  preferred_teacher text,
-  preferred_language text,
-  preferred_days text[],
-  preferred_time text,
-  time_zone text not null,
-  additional_message text,
-  status text default 'Pending',
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Enable Row Level Security (RLS)
-alter table trial_requests enable row level security;
-
--- Policy allowing public form submissions
-create policy "Allow anonymous trial submissions"
-on trial_requests for insert
-to anon
-with check (true);
-
--- Policy allowing admin service role full access
-create policy "Allow service role full access"
-on trial_requests for all
-to service_role
-using (true);
-```
-
----
-
-## 6. Production Deployment
-
-The project is ready for deployment on **Vercel**, **Netlify**, or any Node.js hosting platform:
-
+### Deploy Firestore Rules
+Ensure `firestore.rules` is deployed to your Firebase project:
 ```bash
-# Build optimized production bundle
-npm run build
-
-# Start production server
-npm run start
+firebase deploy --only firestore:rules
 ```
 
 ---
 
-## 7. Status of Features & Verification
+## 3. Free-Tier Operational Notes (Firebase Spark + Vercel Hobby)
 
-| Feature | Status | Notes |
-|---|---|---|
-| Responsive Navigation & Mobile Drawer | ✅ Complete | Fully tested with active links and LTR/RTL support |
-| Bilingual Support (English / Urdu) | ✅ Complete | Interactive toggle with `dir="rtl"` and Urdu typography |
-| 13 Individual Course Pages | ✅ Complete | Detailed curriculum, objectives, level, and FAQs |
-| Free Trial Booking Form | ✅ Complete | 14 validated fields, duplicate protection, reference ID |
-| WhatsApp Integration (+92 301 7291844) | ✅ Complete | Floating widget + contextual prefilled messages |
-| Teacher Roster Page | ✅ Complete | Structured with honest transparent placeholders |
-| Configurable Pricing Page | ✅ Complete | Multi-currency (PKR, GBP, USD, CAD, AUD) & policies |
-| Blog & Educational Resources | ✅ Complete | 6 articles with draft review notices & tags |
-| Categorized FAQ Page | ✅ Complete | Confirmed policies distinguished from pending items |
-| Student & Admin Portal Foundations | ✅ Complete | Interactive mock dashboards & SQL schema |
-| SEO, Sitemap & Robots.txt | ✅ Complete | Dynamic `sitemap.xml` and `robots.txt` generated |
-| Live Payment Gateway | ⚠️ Requires Merchant Credentials | Documented in Pricing & Admin sections |
-| Live Database Persistence | ⚠️ Requires Supabase URL/Key | Seamless fallback to Demo + WhatsApp forwarding |
+1. **Image Uploads (Spark Free Plan Fallback):**
+   - Direct raw file uploads to Firebase Storage require the Firebase **Blaze** billing plan.
+   - To keep this template 100% free on Spark, every Admin **Image Uploader** opens in **Direct Image URL Mode** by default. Host images on a free image CDN or in `public/` and paste the `https://...` URL cleanly.
+   - If you later upgrade to Blaze, file upload inside the same uploader works automatically.
+
+2. **Firebase App Check (reCAPTCHA Enterprise):**
+   - Register your deployed Vercel domain in **Firebase Console → App Check** using **reCAPTCHA Enterprise**.
+   - Add `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` in Vercel Environment Variables (Production) and redeploy.
+   - Confirm monitoring metrics show valid tokens before enforcing App Check on Firestore & Auth.
+
+3. **Weekly Backups Reminder (Spark Plan):**
+   - Automated Firestore managed PITR backups require Blaze. On the free Spark plan, export Students, Teachers, Fees, and Trial Requests weekly via **Admin → CSV Export** buttons or your Firebase REST script.
+
+4. **Reminders & Notifications:**
+   - Web Push notifications require external VAPID / cloud trigger orchestration, so they are intentionally omitted to keep setup zero-cost. Instead, use the built-in **In-App Portal Notification Center** and one-click **WhatsApp Reminder Deep Links** in Admin → Reminders, Today's Desk, Fees, and Parent Reports.
+
+5. **Post-Install Customization Checklist:**
+   - Sign into `/admin/login` and open **Admin → Template Checklist** (`/admin/setup-checklist`).
+   - Run the **Test Trial Lead Saving** diagnostic button to confirm live lead persistence works.
+   - Update your academy name, WhatsApp number, social URLs, policies (`Policies Reviewed`), teachers, and testimonials before launching.

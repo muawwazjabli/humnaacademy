@@ -305,7 +305,7 @@ export default function AdminWebsiteSettingsPage() {
                           ...content.hero,
                           slides: [
                             ...content.hero.slides,
-                            { imageUrl: "", altEn: "Humna Academy Banner", altUr: "حُمنہ اکیڈمی بینر" },
+                            { imageUrl: "", altEn: "Academy Banner Slide", altUr: "اکیڈمی بینر سلائیڈ" },
                           ],
                         },
                       })
@@ -779,6 +779,123 @@ export default function AdminWebsiteSettingsPage() {
                       className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
                     />
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200 dark:border-emerald-800">
+                    <div>
+                      <label className="font-semibold block mb-1">Refund Policy (#refund on /terms)</label>
+                      <textarea
+                        rows={4}
+                        value={content.policies?.refundPolicyMarkdown || ""}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            policies: {
+                              ...(content.policies || {
+                                privacyPolicyMarkdown: "",
+                                termsPolicyMarkdown: "",
+                                safeguardingPolicyMarkdown: "",
+                              }),
+                              refundPolicyMarkdown: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Cancellation &amp; Rescheduling (#cancellation)</label>
+                      <textarea
+                        rows={4}
+                        value={content.policies?.cancellationPolicyMarkdown || ""}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            policies: {
+                              ...(content.policies || {
+                                privacyPolicyMarkdown: "",
+                                termsPolicyMarkdown: "",
+                                safeguardingPolicyMarkdown: "",
+                              }),
+                              cancellationPolicyMarkdown: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Makeup Class Policy (#makeup on /terms)</label>
+                      <textarea
+                        rows={4}
+                        value={content.policies?.makeupPolicyMarkdown || ""}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            policies: {
+                              ...(content.policies || {
+                                privacyPolicyMarkdown: "",
+                                termsPolicyMarkdown: "",
+                                safeguardingPolicyMarkdown: "",
+                              }),
+                              makeupPolicyMarkdown: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Teacher Vetting Policy (/safeguarding)</label>
+                      <textarea
+                        rows={4}
+                        value={content.policies?.vettingPolicyMarkdown || ""}
+                        onChange={(e) =>
+                          setContent({
+                            ...content,
+                            policies: {
+                              ...(content.policies || {
+                                privacyPolicyMarkdown: "",
+                                termsPolicyMarkdown: "",
+                                safeguardingPolicyMarkdown: "",
+                              }),
+                              vettingPolicyMarkdown: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Class Recording &amp; Monitoring Policy (/safeguarding)</label>
+                    <textarea
+                      rows={3}
+                      value={content.policies?.classRecordingPolicyMarkdown || ""}
+                      onChange={(e) =>
+                        setContent({
+                          ...content,
+                          policies: {
+                            ...(content.policies || {
+                              privacyPolicyMarkdown: "",
+                              termsPolicyMarkdown: "",
+                              safeguardingPolicyMarkdown: "",
+                            }),
+                            classRecordingPolicyMarkdown: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-mono text-[11px]"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 pt-2 font-bold text-brand-emerald dark:text-brand-gold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.policiesReviewed)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, policiesReviewed: e.target.checked })
+                      }
+                    />
+                    <span>I have reviewed and approved all Refund, Cancellation, Makeup, Privacy &amp; Safeguarding policies for my academy</span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -788,7 +905,7 @@ export default function AdminWebsiteSettingsPage() {
           {tab === "about" && (
             <div className="space-y-6">
               <div className="bg-white dark:bg-[#0b231b] p-6 rounded-2xl border border-gray-200 dark:border-emerald-900/50 space-y-4">
-                <h3 className="font-serif font-bold text-lg">About Humna Academy</h3>
+                <h3 className="font-serif font-bold text-lg">About the Academy</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="font-semibold block mb-1">About Heading (EN)</label>
@@ -1013,6 +1130,146 @@ export default function AdminWebsiteSettingsPage() {
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
                   />
                 </div>
+                <div>
+                  <label className="font-semibold block mb-1">X (Twitter) URL</label>
+                  <input
+                    type="url"
+                    value={settings.social.x || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        social: { ...settings.social, x: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">LinkedIn URL</label>
+                  <input
+                    type="url"
+                    value={settings.social.linkedin || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        social: { ...settings.social, linkedin: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                  />
+                </div>
+              </div>
+
+              {/* Parent-Trust, Payment Badges, Guarantee & Small-Group Controls */}
+              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#081d16] border border-gray-200 dark:border-emerald-800 space-y-4">
+                <h4 className="font-bold text-sm">Commercial &amp; Parent-Trust Display Settings</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold block mb-1">Countries Served Line (leave empty to hide)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Serving families in UK, USA, CA & AU"
+                      value={settings.countriesServedBanner || ""}
+                      onChange={(e) => setSettings({ ...settings, countriesServedBanner: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Trial Response Promise</label>
+                    <input
+                      type="text"
+                      placeholder="We reply within 24 hours on WhatsApp"
+                      value={settings.trialResponsePromise || ""}
+                      onChange={(e) => setSettings({ ...settings, trialResponsePromise: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Safeguarding Lead Email</label>
+                    <input
+                      type="email"
+                      value={settings.safeguardingComplaintEmail || ""}
+                      onChange={(e) => setSettings({ ...settings, safeguardingComplaintEmail: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Safeguarding Response Time</label>
+                    <input
+                      type="text"
+                      placeholder="24 hours"
+                      value={settings.safeguardingResponseHours || ""}
+                      onChange={(e) => setSettings({ ...settings, safeguardingResponseHours: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200 dark:border-emerald-800">
+                  <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.paymentBadgesEnabled)}
+                      onChange={(e) => setSettings({ ...settings, paymentBadgesEnabled: e.target.checked })}
+                    />
+                    <span>Show Accepted Payment Methods Section</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.noAutoRenewalEnabled)}
+                      onChange={(e) => setSettings({ ...settings, noAutoRenewalEnabled: e.target.checked })}
+                    />
+                    <span>Show &ldquo;No auto-renewal without confirmation&rdquo;</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.moneyBackGuaranteeEnabled)}
+                      onChange={(e) => setSettings({ ...settings, moneyBackGuaranteeEnabled: e.target.checked })}
+                    />
+                    <span>Enable Satisfaction / Guarantee Line</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.smallGroupEnabled)}
+                      onChange={(e) => setSettings({ ...settings, smallGroupEnabled: e.target.checked })}
+                    />
+                    <span>Enable Small Group Class Option (2-4 students)</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold block mb-1">Payment Methods (comma separated)</label>
+                    <input
+                      type="text"
+                      placeholder="Bank Transfer / IBAN, Wise, PayPal, Stripe"
+                      value={(settings.paymentMethodsList || []).join(", ")}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          paymentMethodsList: e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Guarantee / Trial Promise Text (shown only if enabled)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Refund on unused lessons within 7 days"
+                      value={settings.moneyBackGuaranteeText || ""}
+                      onChange={(e) => setSettings({ ...settings, moneyBackGuaranteeText: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b]"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1073,7 +1330,7 @@ export default function AdminWebsiteSettingsPage() {
                   </label>
                   <input
                     type="url"
-                    placeholder="https://humnaacademy.vercel.app"
+                    placeholder="https://youracademy.vercel.app"
                     value={settings.siteUrl || ""}
                     onChange={(e) => setSettings({ ...settings, siteUrl: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] font-mono"
@@ -1200,6 +1457,27 @@ export default function AdminWebsiteSettingsPage() {
                     placeholder="Google Reviews Profile URL (Optional)"
                     value={settings.googleReviewsUrl || ""}
                     onChange={(e) => setSettings({ ...settings, googleReviewsUrl: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Google Reviews Rating (e.g. 4.9 — leave blank to hide)"
+                    value={settings.googleReviewsRating || ""}
+                    onChange={(e) => setSettings({ ...settings, googleReviewsRating: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Verified Review Count (e.g. 25)"
+                    value={settings.googleReviewsCount ?? ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        googleReviewsCount: e.target.value,
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
                   />
                 </div>

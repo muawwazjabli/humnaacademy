@@ -87,6 +87,6 @@ export const PRICING_POLICIES = {
     "Remitly, Wise, Western Union, RIA",
     "Direct online invoice (when integrated with merchant gateway)"
   ],
-  refundPolicy: "Humna Academy aims for total satisfaction. If you are not satisfied within the first week after your trial, remaining unconsumed classes can be credited or refunded upon review.",
+  refundPolicy: "Fees cover scheduled monthly classes. Please review our full Refund, Cancellation, and Makeup Class policies on our Terms page.",
   reschedulingPolicy: "Please notify your instructor at least 6 hours in advance for rescheduled or makeup classes."
 };

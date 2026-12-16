@@ -28,16 +28,19 @@ import {
 } from "lucide-react";
 import { DailyClassReport, ExamType, LeaveRequestRecord, PortalMessageRecord, StudentRecord, TeacherAvailabilitySlot, TeacherProfile } from "@/types";
 import { DigitalQuranReader } from "@/components/DigitalQuranReader";
-import { COMMON_TIMEZONES, EXAM_TYPES } from "@/lib/constants";
+import { COMMON_TIMEZONES, EXAM_TYPES, buildWhatsAppLink } from "@/lib/constants";
 import { WEEKDAY_KEYS, extractStudentSchedule, format24hTo12h, getHalfHourTimeOptions } from "@/lib/schedule-utils";
 import {
   PortalForgotPasswordPanel,
   PortalChangePasswordModal,
 } from "@/components/PortalPasswordTools";
+import { usePublicData } from "@/components/PublicDataContext";
 
 const TEACHER_TIME_SLOTS = getHalfHourTimeOptions();
 
 export default function TeacherPortalPage() {
+  const { settings } = usePublicData();
+  const academyName = (settings?.academyName || "our academy").trim();
   const [loading, setLoading] = useState(true);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -92,6 +95,8 @@ export default function TeacherPortalPage() {
     sabaq: string;
     sabqi: string;
     manzil: string;
+    tajweedFocus: string;
+    nextLesson: string;
     tajweedMistakes: number;
     rating: number;
     homeworkTask: string;
@@ -102,6 +107,8 @@ export default function TeacherPortalPage() {
     sabaq: "",
     sabqi: "",
     manzil: "",
+    tajweedFocus: "",
+    nextLesson: "",
     tajweedMistakes: 0,
     rating: 5,
     homeworkTask: "",
@@ -220,6 +227,8 @@ export default function TeacherPortalPage() {
           sabaq: "",
           sabqi: "",
           manzil: "",
+          tajweedFocus: "",
+          nextLesson: "",
           tajweedMistakes: 0,
           rating: 5,
           homeworkTask: "",
@@ -495,15 +504,24 @@ export default function TeacherPortalPage() {
             <p className="text-[11px] text-gray-500">
               اگر پاسورڈ یاد نہیں یا نیا استاد رجسٹر کروانا ہو تو ایڈمن سے رابطہ کریں:
             </p>
-            <a
-              href="https://wa.me/923017291844?text=Assalam-o-Alaikum%2C%20I%20am%20a%20Humna%20Academy%20teacher%20requesting%20my%20Portal%20credentials."
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-brand-gold font-bold text-[11px] hover:bg-amber-100"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Contact Academy Admin on WhatsApp</span>
-            </a>
+            {(() => {
+              const waCreds = buildWhatsAppLink(
+                "general",
+                { customMessage: `Assalam-o-Alaikum, I am a teacher at ${academyName} requesting my Portal credentials.` },
+                settings
+              );
+              return waCreds ? (
+                <a
+                  href={waCreds}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-brand-gold font-bold text-[11px] hover:bg-amber-100"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Contact Academy Admin on WhatsApp</span>
+                </a>
+              ) : null;
+            })()}
           </div>
         </div>
       </div>
@@ -972,23 +990,28 @@ export default function TeacherPortalPage() {
           </div>
 
           {/* Academy Contact */}
-          <div className="p-5 rounded-3xl bg-amber-950 text-white space-y-3">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-brand-gold">
-              Academy Faculty Support
-            </h3>
-            <p className="text-xs text-amber-100/80 leading-relaxed">
-              اگر طلباء کے ٹائم ٹیبل میں تبدیلی یا کسی قسم کی رہنمائی درکار ہو تو فوری رابطہ کریں:
-            </p>
-            <a
-              href="https://wa.me/923017291844"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold w-full justify-center transition-all"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-400" />
-              <span>WhatsApp Coordinator</span>
-            </a>
-          </div>
+          {(() => {
+            const waSupport = buildWhatsAppLink("general", undefined, settings);
+            return waSupport ? (
+              <div className="p-5 rounded-3xl bg-amber-950 text-white space-y-3">
+                <h3 className="font-bold text-xs uppercase tracking-wider text-brand-gold">
+                  Academy Faculty Support
+                </h3>
+                <p className="text-xs text-amber-100/80 leading-relaxed">
+                  اگر طلباء کے ٹائم ٹیبل میں تبدیلی یا کسی قسم کی رہنمائی درکار ہو تو فوری رابطہ کریں:
+                </p>
+                <a
+                  href={waSupport}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold w-full justify-center transition-all"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-400" />
+                  <span>WhatsApp Coordinator</span>
+                </a>
+              </div>
+            ) : null;
+          })()}
         </div>
       </div>
 
@@ -1118,6 +1141,29 @@ export default function TeacherPortalPage() {
                       <option value={2}>⭐⭐ مزید توجہ کی ضرورت (Needs Effort)</option>
                       <option value={1}>⭐ ناقص (Poor)</option>
                     </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold block mb-1">Tajweed Focus (Rule Practiced)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Noon Sakinah / Ikhfa"
+                      value={reportForm.tajweedFocus}
+                      onChange={(e) => setReportForm({ ...reportForm, tajweedFocus: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Next Lesson Plan</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Ayah 11-15 with Qalqalah"
+                      value={reportForm.nextLesson}
+                      onChange={(e) => setReportForm({ ...reportForm, nextLesson: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16]"
+                    />
                   </div>
                 </div>
 

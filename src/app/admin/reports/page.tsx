@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MonthlyParentReport, StudentRecord } from "@/types";
 import { ParentReportPrintModal } from "@/components/ReceiptAndReportModals";
-import { FileBarChart, Printer, Loader2, Sparkles, Trash2, CheckCircle2 } from "lucide-react";
+import { FileBarChart, Printer, Loader2, Sparkles, Trash2, CheckCircle2, MessageCircle } from "lucide-react";
 
 export default function AdminParentReportsPage() {
   const [reports, setReports] = useState<MonthlyParentReport[]>([]);
@@ -187,6 +187,24 @@ export default function AdminParentReportsPage() {
                           <Printer className="w-3.5 h-3.5" />
                           View / Print PDF
                         </button>
+                        {(() => {
+                          const st = students.find((x) => x.id === rep.studentId);
+                          const waNum = String(st?.whatsappNumber || "").replace(/\D/g, "");
+                          if (!waNum) return null;
+                          const msg = `Assalamu Alaikum ${rep.parentName || rep.studentName}, here is ${rep.studentName}'s ${rep.month} Progress Summary: Attendance ${rep.classesAttended}/${rep.classesHeld} (${rep.attendanceRatePct}%), Avg Rating ${rep.averageRating}/5, Fee Status: ${rep.feeStatus}. Remarks: ${rep.teacherComment || "Ma sha Allah steady progress."}`;
+                          return (
+                            <a
+                              href={`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#25D366] text-white font-bold text-[11px]"
+                              title="Share summary on WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              WhatsApp
+                            </a>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => handleDelete(rep.id)}

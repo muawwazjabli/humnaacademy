@@ -7,14 +7,15 @@ import { PRICING_PLANS } from "@/data/pricing";
 import { BLOG_POSTS } from "@/data/blog";
 import { FAQS } from "@/data/faqs";
 import { DEFAULT_WEBSITE_CONTENT, DEFAULT_WEBSITE_SETTINGS } from "@/lib/default-content";
+import { isPublishedPublic } from "@/lib/constants";
 import type { PublicSiteBundle } from "@/lib/public-data";
 
 const INITIAL_BUNDLE: PublicSiteBundle = {
-  courses: COURSES,
-  teachers: TEACHER_PROFILES,
-  pricingPlans: PRICING_PLANS,
-  blogs: BLOG_POSTS,
-  faqs: FAQS,
+  courses: COURSES.filter((c) => isPublishedPublic(c)),
+  teachers: TEACHER_PROFILES.filter((t) => isPublishedPublic(t)),
+  pricingPlans: PRICING_PLANS.filter((p) => isPublishedPublic(p)),
+  blogs: BLOG_POSTS.filter((b) => isPublishedPublic(b)),
+  faqs: FAQS.filter((f) => isPublishedPublic(f)),
   testimonials: [],
   gallery: [],
   websiteContent: DEFAULT_WEBSITE_CONTENT,
@@ -27,15 +28,30 @@ const INITIAL_BUNDLE: PublicSiteBundle = {
   isLiveFirebase: false,
 };
 
-const PublicDataContext = createContext<PublicSiteBundle & { loading: boolean; refresh: () => Promise<void> }>({
+const PublicDataContext = createContext<
+  PublicSiteBundle & { loading: boolean; refresh: () => Promise<void> }
+>({
   ...INITIAL_BUNDLE,
   loading: false,
   refresh: async () => {},
 });
 
-export const PublicDataProvider = ({ children }: { children: React.ReactNode }) => {
-  const [bundle, setBundle] = useState<PublicSiteBundle>(INITIAL_BUNDLE);
-  const [loading, setLoading] = useState(true);
+export const PublicDataProvider = ({
+  children,
+  initialBundle,
+}: {
+  children: React.ReactNode;
+  initialBundle?: PublicSiteBundle;
+}) => {
+  const [bundle, setBundle] = useState<PublicSiteBundle>(initialBundle || INITIAL_BUNDLE);
+  const [loading, setLoading] = useState(!initialBundle);
+
+  useEffect(() => {
+    if (initialBundle) {
+      setBundle(initialBundle);
+      setLoading(false);
+    }
+  }, [initialBundle]);
 
   const fetchLive = async () => {
     try {
@@ -45,13 +61,14 @@ export const PublicDataProvider = ({ children }: { children: React.ReactNode }) 
         setBundle(data);
       }
     } catch {
-      // Keep graceful defaults on offline/error
+      // Keep server-rendered or graceful defaults on offline/error
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    // Background refresh keeps client fresh while SSR already rendered live data
     fetchLive();
   }, []);
 

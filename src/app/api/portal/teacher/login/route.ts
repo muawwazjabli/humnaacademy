@@ -1,14 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
-import { listCollection } from "@/lib/firebase-rest";
+import { listCollectionPage, getDocument, queryCollectionByField } from "@/lib/firebase-rest";
 import { signInWithFirebasePassword } from "@/lib/auth-server";
 import { encryptPortalSession, TEACHER_COOKIE_NAME } from "@/lib/portal-auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { TeacherPrivateRecord, TeacherProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const rate = checkRateLimit(req, "teacher_login", 15, 10 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many sign-in attempts. Please retry in ${rate.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
     const { username, password } = await req.json();
 
     if (!username || !password) {
@@ -21,37 +30,41 @@ export async function POST(req: NextRequest) {
     const cleanUsername = String(username).trim().toLowerCase();
     const cleanPassword = String(password);
 
-    const token = await getAdminAccessToken();
-    const [tRes, privRes] = await Promise.all([
-      listCollection<TeacherProfile>("teachers", token || undefined, 150),
-      listCollection<TeacherPrivateRecord>("teacherPrivate", token || undefined, 150),
+    const token = (await getAdminAccessToken()) || undefined;
+
+    // Indexed lookup against teacherPrivate first (handles any roster size cleanly)
+    const [byUser, byAuthEmail, byEmail] = await Promise.all([
+      queryCollectionByField<TeacherPrivateRecord>("teacherPrivate", "portalUsername", cleanUsername, token, 10),
+      queryCollectionByField<TeacherPrivateRecord>("teacherPrivate", "authEmail", cleanUsername, token, 10),
+      queryCollectionByField<TeacherPrivateRecord>("teacherPrivate", "email", cleanUsername, token, 10),
     ]);
 
-    const privMap = new Map<string, TeacherPrivateRecord>();
-    for (const p of privRes.docs) {
-      privMap.set(p.id, p.data);
+    let match: TeacherProfile | null = null;
+    const firstPriv = [...byUser.docs, ...byAuthEmail.docs, ...byEmail.docs].find((p) => !p.data.isDemo);
+
+    if (firstPriv) {
+      const pub = await getDocument<TeacherProfile>("teachers", firstPriv.id, token);
+      if (pub.doc && !pub.doc.data.isDemo) {
+        match = { ...pub.doc.data, ...firstPriv.data, id: pub.doc.id };
+      }
+    } else {
+      // Fallback exact name lookup on teachers collection with paginated scan
+      let pageToken: string | undefined = undefined;
+      for (let page = 0; page < 5; page++) {
+        const pg: { docs: Array<{ id: string; data: TeacherProfile }>; nextPageToken?: string } =
+          await listCollectionPage<TeacherProfile>("teachers", token, 200, pageToken);
+        const foundPub = pg.docs.find(
+          (d) => !d.data.isDemo && (d.data.name || "").trim().toLowerCase() === cleanUsername
+        );
+        if (foundPub) {
+          const privDoc = await getDocument<TeacherPrivateRecord>("teacherPrivate", foundPub.id, token);
+          match = { ...foundPub.data, ...(privDoc.doc?.data || {}), id: foundPub.id };
+          break;
+        }
+        if (!pg.nextPageToken) break;
+        pageToken = pg.nextPageToken;
+      }
     }
-
-    const merged = tRes.docs.map((d) => ({
-      ...d.data,
-      ...(privMap.get(d.id) || {}),
-      id: d.id,
-    })) as TeacherProfile[];
-
-    const match = merged.find((t) => {
-      if (t.isDemo) return false; // Demo teacher uses /api/portal/demo-login
-      const u = (t.portalUsername || "").trim().toLowerCase();
-      const e = (t.email || "").trim().toLowerCase();
-      const ae = (t.authEmail || "").trim().toLowerCase();
-      const n = (t.name || "").trim().toLowerCase();
-
-      return (
-        (u && u === cleanUsername) ||
-        (e && e === cleanUsername) ||
-        (ae && ae === cleanUsername) ||
-        (n && n === cleanUsername)
-      );
-    });
 
     if (!match) {
       return NextResponse.json({ error: "Invalid teacher credentials." }, { status: 401 });
@@ -92,6 +105,7 @@ export async function POST(req: NextRequest) {
       name: match.name,
       username: match.portalUsername || loginEmail,
       issuedAt: Date.now(),
+      sessionVersion: Number(match.sessionVersion || 1),
       isAdminPreview: false,
       isDemoSession: false,
     });

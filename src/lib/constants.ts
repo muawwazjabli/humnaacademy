@@ -1,24 +1,45 @@
 const RAW_SITE_ENV = (process.env.NEXT_PUBLIC_SITE_URL || "").trim();
 export const DEFAULT_SITE_URL = (
   !RAW_SITE_ENV || RAW_SITE_ENV.includes("humnaacademy.com")
-    ? "https://humnaacademy.vercel.app"
+    ? ""
     : RAW_SITE_ENV
 ).replace(/\/+$/, "");
 
+export function resolveSiteUrl(settingsSiteUrl?: string | null, requestOrigin?: string | null): string {
+  const fromSettings = (settingsSiteUrl || "").trim();
+  if (fromSettings && !fromSettings.includes("humnaacademy.com")) {
+    return fromSettings.replace(/\/+$/, "");
+  }
+  if (DEFAULT_SITE_URL) return DEFAULT_SITE_URL;
+  return (requestOrigin || "").trim().replace(/\/+$/, "");
+}
+
+export function isPublishedPublic(item: { published?: boolean; status?: string } | null | undefined): boolean {
+  if (!item) return false;
+  return item.published === true || item.status === "published";
+}
+
+const RAW_WHATSAPP_ENV = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+const RAW_PHONE_ENV = (process.env.NEXT_PUBLIC_PHONE_DISPLAY || "").trim();
+const RAW_ACADEMY_NAME_ENV = (process.env.NEXT_PUBLIC_ACADEMY_NAME || "").trim();
+
 export const ACADEMY_CONFIG = {
-  name: "Humna Academy",
+  name: RAW_ACADEMY_NAME_ENV || "Online Quran Academy",
   tagline: "Online Quran Academy and Islamic Education",
   siteUrl: DEFAULT_SITE_URL,
-  phone: "+92 301 7291844",
-  whatsappRaw: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "923017291844",
-  socialHandle: "@humnaacademy",
+  phone: RAW_PHONE_ENV,
+  whatsappRaw: RAW_WHATSAPP_ENV,
+  socialHandle: "",
   social: {
-    facebook: "https://www.facebook.com/humnaacademy",
-    youtube: "https://www.youtube.com/@humnaacademy",
-    tiktok: "https://www.tiktok.com/@humnaacademy",
-    instagram: "https://www.instagram.com/humnaacademy",
+    facebook: "",
+    youtube: "",
+    tiktok: "",
+    instagram: "",
+    x: "",
+    linkedin: "",
   },
-  demoModeNotice: "Template Model Mode: Booking inquiries can be saved to Cloud Firestore or forwarded directly via WhatsApp.",
+  demoModeNotice:
+    "Template Model Mode: Booking inquiries can be saved to Cloud Firestore or forwarded directly via WhatsApp.",
 };
 
 export const COMMON_TIMEZONES = [
@@ -107,24 +128,31 @@ export const EXAM_TYPES = [
 ] as const;
 
 export function buildWhatsAppLink(
-  type: 'general' | 'course' | 'trial' | 'pricing',
-  details?: { courseName?: string; planName?: string; customMessage?: string }
+  type: "general" | "course" | "trial" | "pricing",
+  details?: { courseName?: string; planName?: string; customMessage?: string },
+  settings?: { whatsappNumber?: string; academyName?: string } | null
 ): string {
+  const digits = (settings?.whatsappNumber ?? ACADEMY_CONFIG.whatsappRaw ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+
+  const name = (settings?.academyName || ACADEMY_CONFIG.name || "the academy").trim();
   let text = "";
   switch (type) {
-    case 'course':
-      text = `Assalamu Alaikum Humna Academy, I would like to inquire about the ${details?.courseName || 'Quran'} course. Could you please share more information regarding schedule and enrollment?`;
+    case "course":
+      text = `Assalamu Alaikum ${name}, I would like to inquire about the ${details?.courseName || "Quran"} course. Could you please share more information regarding schedule and enrollment?`;
       break;
-    case 'trial':
-      text = details?.customMessage || `Assalamu Alaikum Humna Academy, I would like to book a free trial class for online Quran lessons. Please let me know the available time slots.`;
+    case "trial":
+      text =
+        details?.customMessage ||
+        `Assalamu Alaikum ${name}, I would like to book a free trial class for online Quran lessons. Please let me know the available time slots.`;
       break;
-    case 'pricing':
-      text = `Assalamu Alaikum Humna Academy, I would like to inquire about the fee structure and monthly plans for ${details?.planName || 'online Quran classes'}.`;
+    case "pricing":
+      text = `Assalamu Alaikum ${name}, I would like to inquire about the fee structure and monthly plans for ${details?.planName || "online Quran classes"}.`;
       break;
-    case 'general':
+    case "general":
     default:
-      text = `Assalamu Alaikum Humna Academy, I am interested in your online Quran and Islamic studies classes and would like to get more information.`;
+      text = `Assalamu Alaikum ${name}, I am interested in your online Quran and Islamic studies classes and would like to get more information.`;
       break;
   }
-  return `https://wa.me/${ACADEMY_CONFIG.whatsappRaw}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }

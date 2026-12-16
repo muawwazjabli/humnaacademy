@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   BookOpen,
   Calendar,
@@ -27,7 +28,8 @@ import { PricingCard } from "@/components/PricingCard";
 import { HeroSlider } from "@/components/HeroSlider";
 import { TrustBadges } from "@/components/TrustBadges";
 import { CourseFinder } from "@/components/CourseFinder";
-import { buildWhatsAppLink, ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
+import { trackEvent } from "@/lib/analytics";
 import { convertTimeBetweenTimezones } from "@/lib/schedule-utils";
 import { DEFAULT_WEBSITE_CONTENT } from "@/lib/default-content";
 import { useLanguage } from "@/components/LanguageContext";
@@ -62,6 +64,13 @@ export default function HomePage() {
   );
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [sampleBaseTime24, setSampleBaseTime24] = useState<string>("18:00");
+
+  const academyName = settings?.academyName || "Online Quran Academy";
+  const whatsappHrefTrial = buildWhatsAppLink("trial", undefined, settings);
+  const whatsappHrefPricing = buildWhatsAppLink("pricing", undefined, settings);
+  const waDigits = (settings?.whatsappNumber || "").replace(/\D/g, "");
+  const phoneDisplay = settings?.phoneDisplay || (waDigits ? `+${waDigits}` : "");
+  const courseTotal = liveCounts?.coursesCount ?? courses.length;
 
   const categories = [
     "All",
@@ -195,8 +204,8 @@ export default function HomePage() {
           <div className="space-y-1.5 max-w-3xl">
             <h1 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight text-brand-deep dark:text-white leading-tight">
               {t(
-                `${settings?.academyName || "Humna Academy"} — Learn Quran Online 1-on-1 with Tajweed & Caring Teachers`,
-                `${settings?.academyName || "حُمنہ اکیڈمی"} — مستند اساتذہ کے ساتھ ون ٹو ون آن لائن قرآن و تجوید کی تعلیم`
+                `${academyName} — Learn Quran Online 1-on-1 with Tajweed & Caring Teachers`,
+                `${academyName} — مستند اساتذہ کے ساتھ ون ٹو ون آن لائن قرآن و تجوید کی تعلیم`
               )}
             </h1>
             <p className="text-xs sm:text-sm text-gray-600 dark:text-emerald-200/80">
@@ -247,7 +256,7 @@ export default function HomePage() {
                   websiteContent.hero?.headingUr || "آن لائن قرآن مجید سیکھیں"
                 )}{" "}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-gold via-brand-goldLight to-brand-gold">
-                  {settings?.academyName || "Humna Academy"}
+                  {academyName}
                 </span>
               </h2>
 
@@ -332,19 +341,22 @@ export default function HomePage() {
                 </Link>
               </div>
 
-              {/* Direct WhatsApp Callout */}
-              <div className="flex items-center gap-3 justify-center lg:justify-start text-xs text-brand-cream/70 pt-2">
-                <span>{t("Prefer fast chat?", "واٹس ایپ پر فوری رابطہ؟")}</span>
-                <a
-                  href={`https://wa.me/${ACADEMY_CONFIG.whatsappRaw}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand-gold hover:underline font-semibold flex items-center gap-1"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>+92 301 7291844</span>
-                </a>
-              </div>
+              {/* Direct WhatsApp Callout (hidden cleanly when WhatsApp is unconfigured) */}
+              {whatsappHrefTrial && phoneDisplay && (
+                <div className="flex items-center gap-3 justify-center lg:justify-start text-xs text-brand-cream/70 pt-2">
+                  <span>{t("Prefer fast chat?", "واٹس ایپ پر فوری رابطہ؟")}</span>
+                  <a
+                    href={whatsappHrefTrial}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackEvent("whatsapp_click", { source: "hero_inline" })}
+                    className="text-brand-gold hover:underline font-semibold flex items-center gap-1"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                    <span dir="ltr">{phoneDisplay}</span>
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* Right Card / Visual representation */}
@@ -372,8 +384,8 @@ export default function HomePage() {
                       <BookOpen className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-semibold text-white">13 Structured Courses</h4>
-                      <p className="text-[11px] text-brand-cream/70">From Noorani Qaida to Advanced Hifz & Tafseer</p>
+                      <h4 className="text-sm font-semibold text-white">{courseTotal} Structured Courses</h4>
+                      <p className="text-[11px] text-brand-cream/70">From Noorani Qaida to Advanced Hifz &amp; Tafseer</p>
                     </div>
                   </div>
 
@@ -382,20 +394,22 @@ export default function HomePage() {
                       <Users className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-semibold text-white">Dedicated Male & Female Tutors</h4>
-                      <p className="text-[11px] text-brand-cream/70">Patient, certified instructors for all age groups</p>
+                      <h4 className="text-sm font-semibold text-white">Dedicated Male &amp; Female Tutors</h4>
+                      <p className="text-[11px] text-brand-cream/70">Patient instructors for children &amp; adults</p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
-                    <div className="p-2 rounded-lg bg-brand-gold/20 text-brand-gold">
-                      <Globe2 className="w-4 h-4" />
+                  {settings?.countriesServedBanner && settings.countriesServedBanner.trim().length > 0 && (
+                    <div className="flex items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
+                      <div className="p-2 rounded-lg bg-brand-gold/20 text-brand-gold">
+                        <Globe2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-semibold text-white">{settings.countriesServedBanner}</h4>
+                        <p className="text-[11px] text-brand-cream/70">Flexible timings adjusted to your local clock</p>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="text-sm font-semibold text-white">Students in PK, UK, US, CA & AU</h4>
-                      <p className="text-[11px] text-brand-cream/70">Flexible timings adjusted to your local clock</p>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-white/10 text-center">
@@ -415,7 +429,7 @@ export default function HomePage() {
       {/* Trust & Credibility Badges */}
       <TrustBadges />
 
-      {/* ===================== WHY CHOOSE HUMNA ACADEMY ===================== */}
+      {/* ===================== WHY CHOOSE OUR ACADEMY ===================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
@@ -536,8 +550,8 @@ export default function HomePage() {
             href="/courses"
             className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-emerald hover:text-brand-deep transition-colors self-start md:self-auto"
           >
-            <span>{t("View All 13 Courses", "تمام 13 کورسز کی فہرست")}</span>
-            <ArrowRight className={`w-4 h-4 ${language === "ur" ? "rotate-180" : ""}`} />
+            <span>{t(`View All ${courseTotal} Courses`, `تمام ${courseTotal} کورسز کی فہرست`, `عرض جميع الدورات (${courseTotal})`)}</span>
+            <ArrowRight className={`w-4 h-4 ${language === "ur" || language === "ar" ? "rotate-180" : ""}`} />
           </Link>
         </div>
 
@@ -632,7 +646,8 @@ export default function HomePage() {
           <p className="text-sm text-gray-600">
             {t(
               "Dedicated male and female instructors teaching one-to-one classes tailored to children, sisters, and adult learners.",
-              "حُمنہ اکیڈمی میں بچوں، خواتین اور مرد حضرات کے لیے مستند اور تجربہ کار اساتذہ کرام تدریس کے فرائض سرانجام دیتے ہیں۔"
+              "بچوں، خواتین اور مرد حضرات کے لیے مستند اور تجربہ کار اساتذہ کرام تدریس کے فرائض سرانجام دیتے ہیں۔",
+              "معلمون ومعلمات متفرغون يقدمون دروساً فردية للأطفال والأخوات والبالغين."
             )}
           </p>
         </div>
@@ -695,20 +710,23 @@ export default function HomePage() {
           ))}
         </div>
 
+        {whatsappHrefPricing && (
         <div className="mt-8 p-4 rounded-2xl bg-brand-cream/50 border border-brand-border/60 text-center text-xs text-gray-600">
           <span>{t("Need a custom schedule (e.g. 4 days/week or 45-min lessons)?", "مخصوص شیڈول یا فیملی ڈسکاؤنٹ کے لیے؟")} </span>
           <a
-            href={buildWhatsAppLink("pricing")}
+            href={whatsappHrefPricing}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => trackEvent("whatsapp_click", { location: "home_pricing" })}
             className="text-brand-emerald font-bold hover:underline"
           >
             {t(
-              `Contact us directly on WhatsApp (${settings?.phoneDisplay || "+92 301 7291844"})`,
-              `واٹس ایپ پر رابطہ کریں (${settings?.phoneDisplay || "+92 301 7291844"})`
+              `Contact us directly on WhatsApp${settings?.phoneDisplay ? ` (${settings.phoneDisplay})` : ""}`,
+              `واٹس ایپ پر رابطہ کریں${settings?.phoneDisplay ? ` (${settings.phoneDisplay})` : ""}`
             )}
           </a>
         </div>
+        )}
       </section>
 
       {/* ===================== ACADEMY GALLERY (IF PUBLISHED ITEMS EXIST) ===================== */}
@@ -728,12 +746,14 @@ export default function HomePage() {
                 key={item.id}
                 className="bg-white rounded-2xl border border-brand-border/80 overflow-hidden shadow-sm group"
               >
-                <div className="aspect-video overflow-hidden bg-gray-100">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                <div className="aspect-video relative overflow-hidden bg-gray-100">
+                  <Image
                     src={item.imageUrl}
                     alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                    className="object-cover group-hover:scale-105 transition-transform duration-300"
+                    unoptimized
                   />
                 </div>
                 <div className="p-3.5">
@@ -778,11 +798,13 @@ export default function HomePage() {
                   </div>
                   <div className="flex items-center gap-3 pt-2 border-t border-brand-border/50">
                     {item.profileImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <Image
                         src={item.profileImage}
                         alt={item.name}
-                        className="w-10 h-10 rounded-full object-cover"
+                        width={40}
+                        height={40}
+                        className="w-10 h-10 rounded-full object-cover shrink-0"
+                        unoptimized
                       />
                     ) : (
                       <div className="w-10 h-10 rounded-full bg-brand-deep text-brand-gold font-bold text-xs flex items-center justify-center">
@@ -915,9 +937,7 @@ export default function HomePage() {
             <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-brand-border/70 dark:border-emerald-800 p-6 sm:p-10 shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
               <div className="space-y-3">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950 text-brand-emerald dark:text-brand-gold text-xs font-bold border border-emerald-200 dark:border-emerald-800">
-                  {vid.isSamplePlaceholder || !vid.videoUrl
-                    ? "Sample Placeholder — Add your intro video in Admin > Content & Settings"
-                    : t("Inside Our Classroom", "آن لائن کلاس کا تعارف")}
+                  {t("Inside Our Classroom", "آن لائن کلاس کا تعارف")}
                 </span>
                 <h2 className="font-serif text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
                   {t(vid.titleEn, vid.titleUr, vid.titleAr)}
@@ -983,8 +1003,11 @@ export default function HomePage() {
               </h2>
             </div>
             <div className="flex items-center gap-2 text-xs">
-              <label className="font-bold text-gray-700 dark:text-emerald-200">Pick Academy Slot (PKT):</label>
+              <label htmlFor="sample-base-time" className="font-bold text-gray-700 dark:text-emerald-200">
+                Pick Academy Slot (PKT):
+              </label>
               <select
+                id="sample-base-time"
                 value={sampleBaseTime24}
                 onChange={(e) => setSampleBaseTime24(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#0b231b] font-bold"
@@ -1019,37 +1042,44 @@ export default function HomePage() {
 
       {/* ===================== PAYMENT METHODS & FREE RESOURCES ===================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        {/* Payment Methods */}
-        <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 p-6 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="space-y-1 text-center lg:text-left">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-gold">
-              {t("Safe Global Payments", "محفوظ ادائیگی کے طریقے")}
-            </span>
-            <h2 className="font-serif text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-              {t("Accepted Tuition Payment Methods", "ماہانہ فیس ادائیگی کے طریقے")}
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              No setup fees • Cancel anytime • 7-day 100% money-back satisfaction guarantee
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            {[
-              { name: "Stripe / Visa & Mastercard", badge: "💳" },
-              { name: "Wise International", badge: "🌍" },
-              { name: "PayPal", badge: "🅿️" },
-              { name: "Bank Transfer / IBAN", badge: "🏦" },
-              { name: "JazzCash / EasyPaisa", badge: "📱" },
-            ].map((pm) => (
-              <span
-                key={pm.name}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-emerald-950/50 border border-gray-200 dark:border-emerald-800 text-xs font-bold text-gray-800 dark:text-emerald-100"
-              >
-                <span>{pm.badge}</span>
-                <span>{pm.name}</span>
+        {/* Payment Methods (settings-driven) */}
+        {settings?.paymentBadgesEnabled && (settings.paymentMethodsList?.length || 0) > 0 && (
+          <div className="bg-white dark:bg-[#0b231b] rounded-3xl border border-gray-200 dark:border-emerald-800 p-6 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="space-y-1 text-center lg:text-left">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-brand-emerald dark:text-brand-gold">
+                {t("Safe Global Payments", "محفوظ ادائیگی کے طریقے")}
               </span>
-            ))}
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
+                {t("Accepted Tuition Payment Methods", "ماہانہ فیس ادائیگی کے طریقے")}
+              </h2>
+              {(settings.moneyBackGuaranteeEnabled || settings.noAutoRenewalEnabled) && (
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {[
+                    settings.noAutoRenewalEnabled ? (settings.noAutoRenewalNote || "No auto-renewal without confirmation") : "",
+                    settings.moneyBackGuaranteeEnabled ? (settings.moneyBackGuaranteeText || "") : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")}
+                </p>
+              )}
+              <div className="pt-1 flex flex-wrap justify-center lg:justify-start gap-3 text-[11px] font-semibold text-brand-emerald dark:text-brand-gold">
+                <Link href="/terms#refund" className="hover:underline">Refund Policy</Link>
+                <Link href="/terms#cancellation" className="hover:underline">Cancellation Policy</Link>
+                <Link href="/terms#makeup" className="hover:underline">Makeup Policy</Link>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {(settings.paymentMethodsList || []).map((pmName) => (
+                <span
+                  key={pmName}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-emerald-950/50 border border-gray-200 dark:border-emerald-800 text-xs font-bold text-gray-800 dark:text-emerald-100"
+                >
+                  <span>{pmName}</span>
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Free Resources */}
         {(() => {
@@ -1133,20 +1163,25 @@ export default function HomePage() {
                 <span>{t("Book a Free Trial", "مفت ٹرائل بک کریں")}</span>
               </Link>
 
-              <a
-                href={buildWhatsAppLink("trial")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-4 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold text-sm sm:text-base transition-colors"
-              >
-                <MessageCircle className="w-4 h-4 text-emerald-400" />
-                <span>{t("Contact Us on WhatsApp", "واٹس ایپ پر رابطہ کریں")}</span>
-              </a>
+              {whatsappHrefTrial && (
+                <a
+                  href={whatsappHrefTrial}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackEvent("whatsapp_click", { location: "home_final_cta" })}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-4 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold text-sm sm:text-base transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-400" />
+                  <span>{t("Contact Us on WhatsApp", "واٹس ایپ پر رابطہ کریں")}</span>
+                </a>
+              )}
             </div>
 
-            <p className="text-xs text-brand-cream/60 pt-2">
-              Official WhatsApp: <span dir="ltr">{ACADEMY_CONFIG.phone}</span> • International Inquiries Welcome
-            </p>
+            {phoneDisplay && (
+              <p className="text-xs text-brand-cream/75 pt-2">
+                Official WhatsApp: <span dir="ltr">{phoneDisplay}</span> • International Inquiries Welcome
+              </p>
+            )}
           </div>
         </div>
       </section>

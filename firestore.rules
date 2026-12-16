@@ -56,13 +56,13 @@ service cloud.firestore {
       allow create, update, delete: if isSuperAdmin();
     }
 
-    // 2. Public Website Catalog Collections (Published only for public reads)
+    // 2. Public Website Catalog Collections (Unified published predicate: published == true || status == 'published')
     match /courses/{docId} {
-      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isAdminOrSuper();
     }
 
-    // Split teachers: public profile only (`published == true` / `status == 'published'`);
+    // Split teachers: public profile only (`published == true || status == 'published'`);
     // private contact/auth/payroll in teacherPrivate (Admin SDK write-only)
     match /teachers/{docId} {
       allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
@@ -75,28 +75,28 @@ service cloud.firestore {
     }
 
     match /pricingPlans/{docId} {
-      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isAdminOrSuper();
     }
 
     match /blogs/{docId} {
-      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow create, update: if isEditorOrAbove();
       allow delete: if isAdminOrSuper();
     }
 
     match /faqs/{docId} {
-      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isEditorOrAbove();
     }
 
     match /testimonials/{docId} {
-      allow read: if (resource.data.status == 'published' && resource.data.approvalStatus == 'approved') || isActiveAdmin();
+      allow read: if ((resource.data.published == true || resource.data.status == 'published') && resource.data.approvalStatus == 'approved') || isActiveAdmin();
       allow create, update, delete: if isEditorOrAbove();
     }
 
     match /gallery/{docId} {
-      allow read: if resource.data.status == 'published' || isActiveAdmin();
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow create, update, delete: if isEditorOrAbove();
     }
 
@@ -107,7 +107,7 @@ service cloud.firestore {
     }
 
     match /settings/{docId} {
-      allow read: if docId == 'general' || isActiveAdmin();
+      allow read: if docId == 'general' || docId == 'counters' || isActiveAdmin();
       allow create, update, delete: if isSuperAdmin() || (docId == 'templateChecklist' && isActiveAdmin());
     }
 
@@ -125,7 +125,7 @@ service cloud.firestore {
           'referenceId', 'fullName', 'ageGroup', 'studentAge', 'parentName',
           'email', 'whatsappNumber', 'country', 'preferredCourse', 'readingLevel',
           'preferredTeacher', 'preferredLanguage', 'preferredDays', 'preferredTime',
-          'trialDate', 'trialTime', 'trialTimezone', 'timeZone',
+          'trialDate', 'trialTime', 'trialTimezone', 'timeZone', 'classType',
           'additionalMessage', 'referralCode', 'status', 'source', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.fullName is string
@@ -262,8 +262,9 @@ service cloud.firestore {
       allow read, write: if isAdminOrSuper();
     }
 
+    // Free learning resources — published items only for public read (drafts stay admin-only)
     match /resources/{docId} {
-      allow read: if true;
+      allow read: if resource.data.published == true || resource.data.status == 'published' || isActiveAdmin();
       allow write: if isEditorOrAbove();
     }
 

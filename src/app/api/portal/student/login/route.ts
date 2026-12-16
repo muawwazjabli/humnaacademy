@@ -1,14 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
-import { listCollection } from "@/lib/firebase-rest";
+import { listCollectionPage, queryCollectionByField } from "@/lib/firebase-rest";
 import { signInWithFirebasePassword } from "@/lib/auth-server";
 import { encryptPortalSession, STUDENT_COOKIE_NAME } from "@/lib/portal-auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { StudentRecord } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const rate = checkRateLimit(req, "student_login", 15, 10 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many sign-in attempts. Please retry in ${rate.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
     const { username, password } = await req.json();
 
     if (!username || !password) {
@@ -20,33 +29,56 @@ export async function POST(req: NextRequest) {
 
     const cleanUsername = String(username).trim().toLowerCase();
     const cleanPassword = String(password);
+    const queryDigits = cleanUsername.replace(/\D/g, "");
 
-    const token = await getAdminAccessToken();
-    const res = await listCollection<StudentRecord>("students", token || undefined, 250);
+    const token = (await getAdminAccessToken()) || undefined;
 
-    const match = res.docs
+    // Indexed exact queries (supports Student #251+ without scanning the whole collection)
+    const [byUser, byAuthEmail, byEmail] = await Promise.all([
+      queryCollectionByField<StudentRecord>("students", "portalUsername", cleanUsername, token, 10),
+      queryCollectionByField<StudentRecord>("students", "authEmail", cleanUsername, token, 10),
+      queryCollectionByField<StudentRecord>("students", "email", cleanUsername, token, 10),
+    ]);
+
+    const candidateList = [...byUser.docs, ...byAuthEmail.docs, ...byEmail.docs]
       .map((d) => ({ ...d.data, id: d.id }))
-      .find((s) => {
-        if (s.isDemo) return false; // Public demo login uses /api/portal/demo-login
-        const u = (s.portalUsername || "").trim().toLowerCase();
-        const e = (s.email || "").trim().toLowerCase();
-        const ae = (s.authEmail || "").trim().toLowerCase();
-        const p = (s.whatsappNumber || "").replace(/\D/g, "");
-        const queryClean = cleanUsername.replace(/\D/g, "");
+      .filter((s) => !s.isDemo);
 
-        return (
-          (u && u === cleanUsername) ||
-          (e && e === cleanUsername) ||
-          (ae && ae === cleanUsername) ||
-          (queryClean.length >= 7 && p.includes(queryClean))
+    let match: StudentRecord | undefined = candidateList[0];
+
+    // If matched by email/username failed AND input looks like a full phone number, check exact normalized digits across pages
+    if (!match && queryDigits.length >= 7 && !cleanUsername.includes("@")) {
+      const exactPhoneMatches: StudentRecord[] = [];
+      let pageToken: string | undefined = undefined;
+      for (let page = 0; page < 10; page++) {
+        const pg: { docs: Array<{ id: string; data: StudentRecord }>; nextPageToken?: string } =
+          await listCollectionPage<StudentRecord>("students", token, 200, pageToken);
+        for (const d of pg.docs) {
+          const s = { ...d.data, id: d.id };
+          if (s.isDemo) continue;
+          const p = String(s.whatsappNumber || "").replace(/\D/g, "");
+          if (p && p === queryDigits) {
+            exactPhoneMatches.push(s);
+          }
+        }
+        if (!pg.nextPageToken) break;
+        pageToken = pg.nextPageToken;
+      }
+
+      if (exactPhoneMatches.length > 1) {
+        return NextResponse.json(
+          {
+            error:
+              "Multiple student profiles share this phone number. Please sign in using your unique Portal Username or Parent Email.",
+          },
+          { status: 400 }
         );
-      });
+      }
+      match = exactPhoneMatches[0];
+    }
 
     if (!match) {
-      return NextResponse.json(
-        { error: "Invalid student login credentials." },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Invalid student login credentials." }, { status: 401 });
     }
 
     if (match.status === "Inactive") {
@@ -83,10 +115,7 @@ export async function POST(req: NextRequest) {
 
     const authRes = await signInWithFirebasePassword(loginEmail, cleanPassword);
     if (!authRes.success) {
-      return NextResponse.json(
-        { error: "Invalid student login credentials." },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Invalid student login credentials." }, { status: 401 });
     }
 
     const sessionToken = encryptPortalSession({
@@ -95,6 +124,7 @@ export async function POST(req: NextRequest) {
       name: match.fullName,
       username: match.portalUsername || loginEmail,
       issuedAt: Date.now(),
+      sessionVersion: Number(match.sessionVersion || 1),
       isAdminPreview: false,
       isDemoSession: false,
     });

@@ -6,7 +6,8 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Sparkles, Calendar, MessageCircle } from "lucide-react";
 import { useLanguage } from "./LanguageContext";
 import { usePublicData } from "./PublicDataContext";
-import { ACADEMY_CONFIG } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
+import { trackEvent } from "@/lib/analytics";
 
 interface SlideItem {
   id: number;
@@ -15,33 +16,6 @@ interface SlideItem {
   altUr: string;
 }
 
-const DEFAULT_SLIDES: SlideItem[] = [
-  {
-    id: 1,
-    image: "/1.jpg",
-    altEn: "Humna Academy Online Quran Classes - Slide 1",
-    altUr: "حُمنہ اکیڈمی آن لائن قرآن کلاسز - سلائیڈ 1",
-  },
-  {
-    id: 2,
-    image: "/2.jpg",
-    altEn: "Humna Academy Qualified Quran Teachers - Slide 2",
-    altUr: "حُمنہ اکیڈمی مستند اساتذہ کرام - سلائیڈ 2",
-  },
-  {
-    id: 3,
-    image: "/3.jpg",
-    altEn: "Humna Academy Tajweed and Hifz Lessons - Slide 3",
-    altUr: "حُمنہ اکیڈمی تجوید اور حفظ قرآن - سلائیڈ 3",
-  },
-  {
-    id: 4,
-    image: "/4.jpg",
-    altEn: "Humna Academy Flexible International Timings - Slide 4",
-    altUr: "حُمنہ اکیڈمی لچکدار اوقات کار - سلائیڈ 4",
-  },
-];
-
 export const HeroSlider: React.FC = () => {
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -49,6 +23,34 @@ export const HeroSlider: React.FC = () => {
   const touchEndX = useRef<number | null>(null);
   const { t, language } = useLanguage();
   const { websiteContent, settings } = usePublicData();
+  const academyName = settings?.academyName || "Online Quran Academy";
+
+  const DEFAULT_SLIDES: SlideItem[] = [
+    {
+      id: 1,
+      image: "/1.jpg",
+      altEn: `${academyName} Online Quran Classes - Slide 1`,
+      altUr: `${academyName} آن لائن قرآن کلاسز - سلائیڈ 1`,
+    },
+    {
+      id: 2,
+      image: "/2.jpg",
+      altEn: `${academyName} Qualified Quran Teachers - Slide 2`,
+      altUr: `${academyName} مستند اساتذہ کرام - سلائیڈ 2`,
+    },
+    {
+      id: 3,
+      image: "/3.jpg",
+      altEn: `${academyName} Tajweed and Hifz Lessons - Slide 3`,
+      altUr: `${academyName} تجوید اور حفظ قرآن - سلائیڈ 3`,
+    },
+    {
+      id: 4,
+      image: "/4.jpg",
+      altEn: `${academyName} Flexible International Timings - Slide 4`,
+      altUr: `${academyName} لچکدار اوقات کار - سلائیڈ 4`,
+    },
+  ];
 
   const configuredSlides = (websiteContent.hero?.slides || []).filter((s) => s.imageUrl);
   const SLIDES: SlideItem[] =
@@ -56,8 +58,8 @@ export const HeroSlider: React.FC = () => {
       ? configuredSlides.map((s, idx) => ({
           id: idx + 1,
           image: s.imageUrl,
-          altEn: s.altEn || "Humna Academy",
-          altUr: s.altUr || "حُمنہ اکیڈمی",
+          altEn: s.altEn || `${academyName} — Slide ${idx + 1}`,
+          altUr: s.altUr || `${academyName} — سلائیڈ ${idx + 1}`,
         }))
       : DEFAULT_SLIDES;
 
@@ -75,41 +77,35 @@ export const HeroSlider: React.FC = () => {
     setCurrent(index);
   };
 
-  // Auto-play timer
   useEffect(() => {
     if (isPaused) return;
     const interval = setInterval(() => {
       nextSlide();
     }, 5000);
-
     return () => clearInterval(interval);
   }, [isPaused, nextSlide]);
 
-  // Touch handlers for mobile swipe
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.targetTouches[0].clientX;
   };
-
   const handleTouchMove = (e: React.TouchEvent) => {
     touchEndX.current = e.targetTouches[0].clientX;
   };
-
   const handleTouchEnd = () => {
     if (!touchStartX.current || !touchEndX.current) return;
     const diff = touchStartX.current - touchEndX.current;
-    const threshold = 40; // minimum swipe distance
-
+    const threshold = 40;
     if (diff > threshold) {
-      // Swiped left
       language === "ur" ? prevSlide() : nextSlide();
     } else if (diff < -threshold) {
-      // Swiped right
       language === "ur" ? nextSlide() : prevSlide();
     }
-
     touchStartX.current = null;
     touchEndX.current = null;
   };
+
+  const waHref = buildWhatsAppLink("trial", undefined, settings);
+  const formatSlideNum = (n: number) => (n < 10 ? `0${n}` : String(n));
 
   return (
     <div
@@ -118,7 +114,6 @@ export const HeroSlider: React.FC = () => {
       onMouseLeave={() => setIsPaused(false)}
     >
       <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-brand-gold/30 bg-[#0d3528]">
-        {/* Exact 21:10 aspect ratio matching 1600x760 banners — zero cropping on mobile or desktop */}
         <div
           className="relative w-full aspect-[21/10] overflow-hidden select-none bg-[#0d3528]"
           onTouchStart={handleTouchStart}
@@ -142,13 +137,11 @@ export const HeroSlider: React.FC = () => {
                   className="object-contain object-center w-full h-full"
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 95vw, 1280px"
                 />
-                {/* Minimal bottom vignette for slide indicator contrast */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
               </div>
             );
           })}
 
-          {/* Previous Arrow Button (hidden on mobile where swipe + dots apply so zero banner text is covered) */}
           <button
             onClick={prevSlide}
             aria-label="Previous Slide"
@@ -158,7 +151,6 @@ export const HeroSlider: React.FC = () => {
             <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
-          {/* Next Arrow Button */}
           <button
             onClick={nextSlide}
             aria-label="Next Slide"
@@ -168,7 +160,6 @@ export const HeroSlider: React.FC = () => {
             <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
-          {/* Slide Indicator Dots & Counter */}
           <div className="absolute bottom-1.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 sm:gap-3 bg-black/50 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-white/15">
             {SLIDES.map((slide, index) => {
               const active = index === current;
@@ -187,7 +178,7 @@ export const HeroSlider: React.FC = () => {
               );
             })}
             <span className="text-[10px] sm:text-xs font-semibold text-brand-gold ml-1 tabular-nums">
-              0{current + 1} / 0{totalSlides}
+              {formatSlideNum(current + 1)} / {formatSlideNum(totalSlides)}
             </span>
           </div>
         </div>
@@ -215,15 +206,18 @@ export const HeroSlider: React.FC = () => {
               <span>{t("Book Free Trial", "مفت ٹرائل بک کریں")}</span>
             </Link>
 
-            <a
-              href={`https://wa.me/${settings?.whatsappNumber || ACADEMY_CONFIG.whatsappRaw}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/10 hover:bg-emerald-600/30 text-brand-cream text-xs sm:text-sm font-medium border border-white/20 transition-colors"
-            >
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">WhatsApp</span>
-            </a>
+            {waHref && (
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackEvent("whatsapp_click", { source: "hero_strip" })}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/10 hover:bg-emerald-600/30 text-brand-cream text-xs sm:text-sm font-medium border border-white/20 transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden sm:inline">WhatsApp</span>
+              </a>
+            )}
           </div>
         </div>
       </div>

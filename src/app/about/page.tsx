@@ -14,11 +14,17 @@ import {
   MessageCircle,
   CheckCircle2,
 } from "lucide-react";
-import { ACADEMY_CONFIG, buildWhatsAppLink } from "@/lib/constants";
+import { buildWhatsAppLink } from "@/lib/constants";
 import { useLanguage } from "@/components/LanguageContext";
+import { usePublicData } from "@/components/PublicDataContext";
 
 export default function AboutPage() {
   const { t } = useLanguage();
+  const { settings } = usePublicData();
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
+  const waHref = buildWhatsAppLink("general", undefined, settings);
+  const waDigits = (settings?.whatsappNumber || "").replace(/\D/g, "");
+  const phoneDisplay = settings?.phoneDisplay || (waDigits ? `+${waDigits}` : "");
 
   return (
     <div className="space-y-16 py-12">
@@ -27,7 +33,7 @@ export default function AboutPage() {
         <div className="relative rounded-3xl bg-gradient-to-br from-brand-deep via-[#103b2f] to-[#0c2720] text-white p-8 sm:p-14 overflow-hidden border border-brand-gold/30 shadow-xl">
           <div className="relative max-w-3xl space-y-4">
             <span className="text-xs font-bold uppercase tracking-wider text-brand-gold bg-white/10 px-3 py-1 rounded-full border border-brand-gold/30 inline-block">
-              {t("About Humna Academy", "حُمنہ اکیڈمی کا تعارف")}
+              {t(`About ${academyName}`, "اکیڈمی کا تعارف", "عن الأكاديمية")}
             </span>
             <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
               {t(
@@ -37,8 +43,8 @@ export default function AboutPage() {
             </h1>
             <p className="text-sm sm:text-base text-brand-cream/85 leading-relaxed">
               {t(
-                "Humna Academy is an online Quran teaching institution committed to making authentic Quran recitation, Tajweed, Hifz, and Islamic Studies accessible to children, adults, and families worldwide.",
-                "حُمنہ اکیڈمی ایک آن لائن تعلیمی ادارہ ہے جو دنیا بھر میں مقیم بچوں، نوجوانوں اور بڑوں کے لیے تجوید کے ساتھ ناظرہ، حفظ اور اسلامی تعلیمات کو آسان بناتا ہے۔"
+                `${academyName} is an online Quran teaching institution committed to making authentic Quran recitation, Tajweed, Hifz, and Islamic Studies accessible to children, adults, and families worldwide.`,
+                `${academyName} ایک آن لائن تعلیمی ادارہ ہے جو دنیا بھر میں مقیم بچوں، نوجوانوں اور بڑوں کے لیے تجوید کے ساتھ ناظرہ، حفظ اور اسلامی تعلیمات کو آسان بناتا ہے۔`
               )}
             </p>
           </div>
@@ -85,7 +91,7 @@ export default function AboutPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
             <h2 className="font-serif text-3xl font-bold text-gray-900">
-              {t("What Sets Humna Academy Apart", "اکیڈمی کے بنیادی اوصاف")}
+              {t(`What Sets ${academyName} Apart`, "اکیڈمی کے بنیادی اوصاف")}
             </h2>
             <p className="text-sm text-gray-600">
               {t("Built on authentic traditional values and international online standards.", "اسلامی روایات اور جدید آن لائن تقاضوں کا حسین امتزاج۔")}
@@ -140,12 +146,12 @@ export default function AboutPage() {
         <div className="p-6 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-950 space-y-2">
           <div className="font-bold flex items-center gap-1.5 text-amber-900 text-sm">
             <CheckCircle2 className="w-4 h-4 text-amber-700" />
-            <span>{t("Humna Academy Transparency Statement", "حُمنہ اکیڈمی کا شفافیت کا اعلان")}</span>
+            <span>{t(`${academyName} Transparency Statement`, "اکیڈمی کا شفافیت کا اعلان")}</span>
           </div>
           <p className="leading-relaxed">
             {t(
-              "Humna Academy operates under the direct supervision of experienced Quran educators. All teacher profiles, student reviews, and official course schedules published on this platform reflect authentic operational guidelines. For specific inquiries regarding instructor sanad, curriculum selection, or customized lesson plans, our academic coordinator is directly reachable via official WhatsApp at +92 301 7291844.",
-              "حُمنہ اکیڈمی کا مقصد خالص دینی تعلیم اور درست تلاوت قرآن کی ترویج ہے۔ کسی بھی قسم کی معلومات یا اساتذہ کی اسناد کے بارے میں استفسار کے لیے ہمارے واٹس ایپ نمبر پر براہ راست رابطہ کیا جا سکتا ہے۔"
+              `${academyName} operates under the direct supervision of experienced Quran educators. All teacher profiles, student reviews, and official course schedules published on this platform reflect authentic operational guidelines.${phoneDisplay ? ` Our academic coordinator is reachable via official WhatsApp at ${phoneDisplay}.` : ""}`,
+              "ہماری اکیڈمی کا مقصد خالص دینی تعلیم اور درست تلاوت قرآن کی ترویج ہے۔ کسی بھی قسم کی معلومات یا اساتذہ کی اسناد کے بارے میں استفسار کے لیے ہمارے رابطہ صفحہ یا واٹس ایپ پر رابطہ کیا جا سکتا ہے۔"
             )}
           </p>
         </div>
@@ -166,18 +172,20 @@ export default function AboutPage() {
           <div className="pt-2 flex flex-wrap justify-center gap-3">
             <Link
               href="/book-trial"
-              className="px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-brand-deep font-bold text-sm"
+              className="min-h-[44px] inline-flex items-center px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-goldLight text-brand-deep font-bold text-sm"
             >
               {t("Book Free Trial", "مفت ٹرائل بک کریں")}
             </Link>
-            <a
-              href={`https://wa.me/${ACADEMY_CONFIG.whatsappRaw}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/20"
-            >
-              {t("Inquire on WhatsApp", "واٹس ایپ رابطہ")}
-            </a>
+            {waHref && (
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/20"
+              >
+                {t("Inquire on WhatsApp", "واٹس ایپ رابطہ")}
+              </a>
+            )}
           </div>
         </div>
       </section>

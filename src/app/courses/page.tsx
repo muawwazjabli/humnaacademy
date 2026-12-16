@@ -54,8 +54,8 @@ export default function CoursesPage() {
         </h1>
         <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
           {t(
-            "Explore our 13 specialized courses designed for children, youth, and adults. Each curriculum is tailored for one-to-one instruction with certified tutors.",
-            "بچوں اور بڑوں کے لیے مرتب کردہ 13 معیاری کورسز۔ ہر کورس انفرادی کلاسز کی صورت میں پڑھایا جاتا ہے۔"
+            `Explore our ${courses.length} specialized courses designed for children, youth, and adults. Each curriculum is tailored for one-to-one or small-group instruction with qualified tutors.`,
+            `بچوں اور بڑوں کے لیے مرتب کردہ ${courses.length} معیاری کورسز۔ ہر کورس انفرادی کلاسز کی صورت میں پڑھایا جاتا ہے۔`
           )}
         </p>
       </div>
@@ -128,7 +128,7 @@ export default function CoursesPage() {
         <span>
           {t("Showing", "دکھائے جا رہے ہیں")}{" "}
           <strong className="text-gray-900">{filtered.length}</strong>{" "}
-          {t("of 13 courses", "کورسز (کل 13)")}
+          {t(`of ${courses.length} courses`, `کورسز (کل ${courses.length})`)}
         </span>
         {(searchTerm || selectedCategory !== "All" || selectedLevel !== "All") && (
           <button

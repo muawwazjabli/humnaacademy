@@ -1,56 +1,69 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { TrialBookingPayload } from "@/types";
 import { saveTrialBookingToFirebase, isFirebaseConfigured } from "@/lib/firebase";
 import { createAdminNotification } from "@/lib/auth-server";
+import { checkRateLimit, isHoneypotTripped } from "@/lib/rate-limit";
+import { setDocument } from "@/lib/firebase-rest";
+import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 
 export async function POST(req: NextRequest) {
   try {
-    const data: Partial<TrialBookingPayload> = await req.json();
-
-    // Required Field Validation
-    if (!data.fullName || data.fullName.trim().length < 2) {
+    const rate = checkRateLimit(req, "trial_booking", 10, 10 * 60_000);
+    if (!rate.allowed) {
       return NextResponse.json(
-        { error: "Please provide a valid full name." },
+        { error: `Too many requests. Please try again in ${rate.retryAfterSec}s or contact us on WhatsApp.` },
+        { status: 429 }
+      );
+    }
+
+    const raw = await req.json();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    }
+    if (isHoneypotTripped(raw)) {
+      return NextResponse.json({ error: "Submission rejected." }, { status: 400 });
+    }
+
+    const data = raw as Partial<TrialBookingPayload>;
+    const fullName = typeof data.fullName === "string" ? data.fullName.trim() : "";
+    const whatsappNumber = typeof data.whatsappNumber === "string" ? data.whatsappNumber.trim() : "";
+    const email = typeof data.email === "string" ? data.email.trim() : "";
+    const preferredCourse = typeof data.preferredCourse === "string" ? data.preferredCourse.trim() : "";
+    const country = typeof data.country === "string" ? data.country.trim() : "";
+    const timeZone = typeof data.timeZone === "string" ? data.timeZone.trim() : "";
+
+    if (fullName.length < 2 || fullName.length > 120) {
+      return NextResponse.json(
+        { error: "Please provide a valid full name (2–120 characters)." },
         { status: 400 }
       );
     }
 
-    const digitsOnly = (data.whatsappNumber || "").replace(/\D/g, "");
+    const digitsOnly = whatsappNumber.replace(/\D/g, "");
     if (digitsOnly.length < 7 || digitsOnly.length > 15) {
       return NextResponse.json(
-        { error: "Please provide a valid WhatsApp phone number including country code (7-15 digits)." },
+        { error: "Please provide a valid WhatsApp phone number including country code (7–15 digits)." },
         { status: 400 }
       );
     }
 
-    if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
+    if (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
       return NextResponse.json(
         { error: "Please provide a valid email address." },
         { status: 400 }
       );
     }
 
-    if (!data.preferredCourse) {
-      return NextResponse.json(
-        { error: "Please select your preferred course." },
-        { status: 400 }
-      );
+    if (!preferredCourse) {
+      return NextResponse.json({ error: "Please select your preferred course." }, { status: 400 });
     }
-
-    if (!data.country) {
-      return NextResponse.json(
-        { error: "Please select your country." },
-        { status: 400 }
-      );
+    if (!country) {
+      return NextResponse.json({ error: "Please select your country." }, { status: 400 });
     }
-
-    if (!data.timeZone) {
-      return NextResponse.json(
-        { error: "Please select your local time zone." },
-        { status: 400 }
-      );
+    if (!timeZone) {
+      return NextResponse.json({ error: "Please select your local time zone." }, { status: 400 });
     }
-
     if (!data.consentAgreed) {
       return NextResponse.json(
         { error: "You must accept the privacy policy to proceed." },
@@ -58,96 +71,91 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const referenceId = `HA-${Date.now().toString().slice(-6)}`;
-    let isPersistedToDatabase = false;
-    let databaseType = "none";
-
-    // 1. First priority: Google Firebase Firestore
-    if (isFirebaseConfigured()) {
-      const fbResult = await saveTrialBookingToFirebase(data, referenceId);
-      if (fbResult.success) {
-        isPersistedToDatabase = true;
-        databaseType = "firebase";
-        await createAdminNotification(
-          "trial",
-          "New Free Trial Request",
-          `${data.fullName} requested a trial for ${data.preferredCourse} (${data.country || "International"}).`,
-          "/admin/trial-requests",
-          fbResult.id || referenceId
-        );
-      } else {
-        console.warn("Firebase save warning:", fbResult.error);
-      }
+    if (!isFirebaseConfigured()) {
+      return NextResponse.json(
+        {
+          success: false,
+          isPersistedToDatabase: false,
+          whatsappFallback: true,
+          error:
+            "Online trial database is not configured yet. Please send your booking details directly on WhatsApp.",
+        },
+        { status: 500 }
+      );
     }
 
-    // 2. Secondary fallback: Supabase (if configured and Firebase not active)
-    if (!isPersistedToDatabase) {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+    const referenceId = `HA-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const fbResult = await saveTrialBookingToFirebase(
+      {
+        ...data,
+        fullName,
+        whatsappNumber,
+        email,
+        preferredCourse,
+        country,
+        timeZone,
+      },
+      referenceId
+    );
 
-      if (supabaseUrl && supabaseKey) {
-        try {
-          const response = await fetch(`${supabaseUrl}/rest/v1/trial_requests`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "apikey": supabaseKey,
-              "Authorization": `Bearer ${supabaseKey}`,
-              "Prefer": "return=minimal",
-            },
-            body: JSON.stringify({
-              reference_id: referenceId,
-              full_name: data.fullName,
-              age_group: data.ageGroup,
-              parent_name: data.parentName || null,
-              email: data.email || null,
-              whatsapp_number: data.whatsappNumber,
-              country: data.country || "Not specified",
-              preferred_course: data.preferredCourse,
-              reading_level: data.readingLevel || "Beginner",
-              preferred_teacher: data.preferredTeacher || "no_preference",
-              preferred_language: data.preferredLanguage || "English",
-              preferred_days: data.preferredDays || [],
-              preferred_time: data.preferredTime || "Flexible",
-              time_zone: data.timeZone,
-              additional_message: data.additionalMessage || null,
-              created_at: new Date().toISOString(),
-            }),
-          });
-
-          if (response.ok) {
-            isPersistedToDatabase = true;
-            databaseType = "supabase";
-          }
-        } catch (dbErr) {
-          console.warn("Could not reach Supabase endpoint:", dbErr);
-        }
-      }
+    if (!fbResult.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          isPersistedToDatabase: false,
+          whatsappFallback: true,
+          error:
+            "We could not record your trial request automatically right now. Please tap the WhatsApp button below so our coordinator can schedule you right away.",
+        },
+        { status: 500 }
+      );
     }
 
-    // Server-side safe payload response
+    const saToken = (await getAdminAccessToken().catch(() => null)) || undefined;
+    await Promise.allSettled([
+      createAdminNotification(
+        "trial",
+        "New Free Trial Request",
+        `${fullName} requested a trial for ${preferredCourse} (${country}).`,
+        "/admin/trial-requests",
+        fbResult.id || referenceId,
+        saToken
+      ),
+      saToken
+        ? setDocument(
+            "settings",
+            { id: "systemHealth", lastTrialSaveAt: new Date().toISOString(), lastTrialRef: referenceId },
+            "systemHealth",
+            saToken
+          )
+        : Promise.resolve(),
+    ]);
+
     return NextResponse.json({
       success: true,
       referenceId,
-      isPersistedToDatabase,
-      databaseType,
-      mode: isPersistedToDatabase ? "production" : "demo",
-      message: isPersistedToDatabase
-        ? `Your trial request has been securely recorded in our ${databaseType === "firebase" ? "Firebase" : "cloud"} database. Our academic coordinator will contact you via WhatsApp.`
-        : "Demo / Standalone Mode Active: Your trial request has been validated and prepared. You can immediately forward the prefilled details to the academy via official WhatsApp.",
+      id: fbResult.id || referenceId,
+      isPersistedToDatabase: true,
+      databaseType: "firebase",
+      mode: "production",
+      message:
+        "Your trial request has been securely recorded. Our academic coordinator will contact you via WhatsApp shortly.",
       summary: {
-        name: data.fullName,
-        course: data.preferredCourse,
-        timeZone: data.timeZone,
-        whatsapp: data.whatsappNumber,
+        name: fullName,
+        course: preferredCourse,
+        timeZone,
+        whatsapp: whatsappNumber,
       },
     });
   } catch (error) {
     console.error("Trial booking API error:", error);
     return NextResponse.json(
-      { error: "An unexpected error occurred while processing your request. Please try contacting us on WhatsApp." },
+      {
+        success: false,
+        whatsappFallback: true,
+        error: "An unexpected error occurred while processing your request. Please contact us on WhatsApp.",
+      },
       { status: 500 }
     );
   }
 }
-

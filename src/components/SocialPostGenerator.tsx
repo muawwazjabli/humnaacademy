@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Download, Sparkles } from "lucide-react";
 
-export function SocialPostGenerator({ academyName = "Humna Academy", whatsappPhone = "+92 301 7291844" }: { academyName?: string; whatsappPhone?: string }) {
+export function SocialPostGenerator({ academyName = "Online Quran Academy", whatsappPhone = "" }: { academyName?: string; whatsappPhone?: string }) {
   const [headline, setHeadline] = useState("New Hifz, Tajweed & Qaida Admissions Open!");
   const [subtext, setSubtext] = useState("1-on-1 Live Online Quran Classes • Male & Female Teachers • Book Your Free 30-Min Trial");
   const [badge, setBadge] = useState("FREE TRIAL CLASS");

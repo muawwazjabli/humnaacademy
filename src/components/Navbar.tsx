@@ -7,6 +7,8 @@ import { Menu, X, Globe, PhoneCall, Calendar, ChevronDown, Sparkles, BookOpen, U
 import { Logo } from "./Logo";
 import { useLanguage } from "./LanguageContext";
 import { ACADEMY_CONFIG } from "@/lib/constants";
+import { trackEvent } from "@/lib/analytics";
+import { usePublicData } from "./PublicDataContext";
 import { NightVisionToggle } from "./NightVisionToggle";
 
 export const Navbar: React.FC = () => {
@@ -15,6 +17,9 @@ export const Navbar: React.FC = () => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const { language, setLanguage, t } = useLanguage();
+  const { settings } = usePublicData();
+  const whatsappDigits = (settings?.whatsappNumber || ACADEMY_CONFIG.whatsappRaw || "").replace(/\D/g, "");
+  const phoneDisplay = settings?.phoneDisplay || (whatsappDigits ? `+${whatsappDigits}` : "");
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -158,16 +163,19 @@ export const Navbar: React.FC = () => {
               ))}
             </div>
 
-            {/* Quick WhatsApp Contact Link (Hidden on smaller screens, visible on 2XL) */}
-            <a
-              href={`https://wa.me/${ACADEMY_CONFIG.whatsappRaw}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 rounded-xl border border-emerald-200 dark:border-emerald-800/60 transition-colors whitespace-nowrap shrink-0"
-            >
-              <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span dir="ltr">{ACADEMY_CONFIG.phone}</span>
-            </a>
+            {/* Quick WhatsApp Contact Link (Hidden on smaller screens & hidden when WhatsApp number is unset) */}
+            {whatsappDigits && (
+              <a
+                href={`https://wa.me/${whatsappDigits}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackEvent("whatsapp_click", { source: "navbar_desktop" })}
+                className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 rounded-xl border border-emerald-200 dark:border-emerald-800/60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span dir="ltr">{phoneDisplay}</span>
+              </a>
+            )}
 
             {/* Primary CTA */}
             <Link
@@ -268,15 +276,18 @@ export const Navbar: React.FC = () => {
               <span>{t("Book Free Trial Class", "مفت جائزہ کلاس لیں")}</span>
             </Link>
 
-            <a
-              href={`https://wa.me/${ACADEMY_CONFIG.whatsappRaw}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold"
-            >
-              <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>WhatsApp: <span dir="ltr">{ACADEMY_CONFIG.phone}</span></span>
-            </a>
+            {whatsappDigits && (
+              <a
+                href={`https://wa.me/${whatsappDigits}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackEvent("whatsapp_click", { source: "navbar_mobile_drawer" })}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>WhatsApp: <span dir="ltr">{phoneDisplay}</span></span>
+              </a>
+            )}
           </div>
         </div>
       )}

@@ -316,7 +316,7 @@ export const COURSES: Course[] = [
     durationWeeks: 104,
     whoIsItFor: "Dedicated learners aiming for full Quran memorization or selected Surahs (Juz Amma, Yaseen, Al-Kahf, Al-Baqarah).",
     shortDescription: "A structured, personalized Quran memorization program with daily lessons (Sabaq), revision (Sabqi), and retention tracking.",
-    fullOverview: "Memorizing the Holy Quran is a blessed lifelong honor. Humna Academy offers a dedicated Hifz track structured around the classical threefold memorization cycle: Sabaq (new daily memorization), Sabqi (recent revision), and Manzil (cumulative retention across earlier completed Juz). Guided by experienced Huffaz, students progress according to their individual memory retention capabilities.",
+    fullOverview: "Memorizing the Holy Quran is a blessed lifelong honor. Our academy offers a dedicated Hifz track structured around the classical threefold memorization cycle: Sabaq (new daily memorization), Sabqi (recent revision), and Manzil (cumulative retention across earlier completed Juz). Guided by experienced Huffaz, students progress according to their individual memory retention capabilities.",
     targetAudience: [
       "Dedicated children and youth aiming to complete full Quran memorization.",
       "Adults wishing to memorize selected Surahs (e.g., Al-Baqarah, Yaseen, Al-Mulk, Al-Kahf) or complete Juz.",
@@ -398,7 +398,7 @@ export const COURSES: Course[] = [
     prerequisites: "Fluent recitation with advanced Tajweed. Prior screening and entrance evaluation required.",
     suggestedLessonStructure: "45-60 minute one-to-one recitation under direct supervision.",
     durationFrequency: "Determined upon entrance assessment; requires consistent long-term commitment.",
-    verifiedNote: "Notice: Humna Academy adheres to the highest standards of Quranic transmission. Ijazah is awarded strictly upon verified completion of full Khatmah and examination by an authorized holder of authentic Sanad.",
+    verifiedNote: "Notice: Our academy adheres to the highest standards of Quranic transmission. Ijazah is awarded strictly upon verified completion of full Khatmah and examination by an authorized holder of authentic Sanad.",
     faqs: [
       {
         question: "Is Ijazah guaranteed upon enrolling in the course?",

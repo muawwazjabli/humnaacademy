@@ -8,7 +8,8 @@ import { usePublicData } from "@/components/PublicDataContext";
 
 export default function BlogListingPage() {
   const { t, language } = useLanguage();
-  const { blogs } = usePublicData();
+  const { blogs, settings } = usePublicData();
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
 
@@ -38,7 +39,7 @@ export default function BlogListingPage() {
           {t("Islamic Education & Guidance", "قرآنی رہنمائی و مضامین")}
         </span>
         <h1 className="font-serif text-3xl sm:text-5xl font-bold text-gray-900 tracking-tight">
-          {t("Humna Academy Blog & Learning Resources", "تعلیمی مضامین اور قرآنی وسائل")}
+          {t(`${academyName} Blog & Learning Resources`, "تعلیمی مضامین اور قرآنی وسائل")}
         </h1>
         <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
           {t(

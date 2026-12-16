@@ -89,7 +89,7 @@ export default function AdminPortalFoundationPage() {
             <span>Academy Administration & Operations</span>
           </div>
           <h1 className="font-serif text-2xl sm:text-4xl font-bold">
-            Humna Academy Admin Portal
+            Academy Operations Showcase
           </h1>
           <p className="text-xs sm:text-sm text-gray-300 max-w-xl">
             Manage incoming trial bookings, assign qualified teachers, track student schedules, and update academy syllabus and prices.
@@ -108,7 +108,7 @@ export default function AdminPortalFoundationPage() {
           { key: "trials", label: `Trial Requests (${trialRequests.length})`, icon: Calendar },
           { key: "courses", label: `Courses (${COURSES.length})`, icon: BookOpen },
           { key: "teachers", label: `Teacher Roster (${TEACHER_PROFILES.length})`, icon: Users },
-          { key: "settings", label: "Backend & Supabase Setup", icon: Settings },
+          { key: "settings", label: "Firebase Setup Guide", icon: Settings },
         ].map((tab) => {
           const Icon = tab.icon;
           return (
@@ -197,7 +197,7 @@ export default function AdminPortalFoundationPage() {
                       <td className="px-6 py-4 text-right space-x-2">
                         <a
                           href={`https://wa.me/${req.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(
-                            `Assalamu Alaikum ${req.name}, this is Humna Academy coordinating your free trial class for ${req.course}.`
+                            `Assalamu Alaikum ${req.name}, coordinating your free trial class for ${req.course}.`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"

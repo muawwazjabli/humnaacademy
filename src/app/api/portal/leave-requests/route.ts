@@ -72,8 +72,11 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { type = "absence", date, preferredNewTime = "", reason = "", studentId: bodyStudentId } = body;
+    const effectiveReason =
+      String(reason || "").trim() ||
+      (type === "teacher_change" ? "Requested teacher change (optional reason)" : "");
 
-    if (!date || !reason) {
+    if (!date || !effectiveReason) {
       return NextResponse.json({ error: "Date and reason are required." }, { status: 400 });
     }
 
@@ -92,7 +95,7 @@ export async function POST(req: NextRequest) {
         type: type as LeaveRequestRecord["type"],
         date,
         preferredNewTime,
-        reason,
+        reason: effectiveReason,
         status: "pending",
         createdAt: now,
         updatedAt: now,

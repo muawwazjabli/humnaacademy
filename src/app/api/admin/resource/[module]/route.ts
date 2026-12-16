@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import {
@@ -11,10 +12,13 @@ import {
   deleteDocument,
   getDocument,
   listCollection,
+  listCollectionPage,
   setDocument,
   updateDocument,
 } from "@/lib/firebase-rest";
 import { stripSecrets, splitTeacherRecord } from "@/lib/portal-auth";
+import { syncPublicCounters } from "@/lib/public-data";
+import { verifySameOrigin } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +28,44 @@ interface ModuleConfig {
   label: string;
   revalidatePaths?: string[];
   allowEditorDelete?: boolean;
+  singletonOrSlugId?: boolean;
+  hasPublishStatus?: boolean;
+  allowedFields?: Set<string>;
 }
+
+// Sensitive Auth / Security fields that must NEVER be accepted directly via generic CMS CRUD (B6)
+const FORBIDDEN_CLIENT_FIELDS = new Set([
+  "authUid",
+  "authEmail",
+  "hasPortalAccount",
+  "mustChangePassword",
+  "tempPasswordExpiresAt",
+  "passwordUpdatedAt",
+  "portalPassword",
+  "sessionVersion",
+  "isDemo",
+  "createdBy",
+]);
+
+const STUDENT_ALLOWED_FIELDS = new Set([
+  "fullName", "parentName", "email", "whatsappNumber", "country", "timeZone",
+  "age", "gender", "selectedCourse", "assignedTeacherId", "assignedTeacherName",
+  "weekdays", "startTime", "durationMinutes", "classTime", "classDays",
+  "classDuration", "meetingLink", "portalUsername", "qaidaLesson", "nazraJuz",
+  "hifzCompletedJuz", "attendanceStreak", "earnedBadges", "certificates",
+  "referralCode", "referralRewardStatus", "monthlyFee", "feeCurrency",
+  "feeDueDay", "siblingDiscountPct", "discountAmount", "familyId",
+  "makeupBalance", "enrollmentDate", "status", "adminNotes", "trialReferenceId",
+]);
+
+const TEACHER_ALLOWED_FIELDS = new Set([
+  "name", "englishName", "urduName", "gender", "title", "photoUrl",
+  "photoConsent", "introMediaUrl", "bio", "qualifications", "experienceYears",
+  "specialization", "languages", "availability", "availabilitySlots", "timezone",
+  "assignedCourses", "isPlaceholder", "isSample", "status", "published",
+  "displayOrder", "avgParentRating", "parentRatingsCount", "conversionRatePct",
+  "portalUsername", "phone", "email", "perClassRate", "salaryCurrency",
+]);
 
 const MODULE_MAP: Record<string, ModuleConfig> = {
   courses: {
@@ -32,17 +73,22 @@ const MODULE_MAP: Record<string, ModuleConfig> = {
     permission: "courses",
     label: "Courses",
     revalidatePaths: ["/", "/courses"],
+    singletonOrSlugId: true,
+    hasPublishStatus: true,
   },
   students: {
     collection: "students",
     permission: "students",
     label: "Students",
+    allowedFields: STUDENT_ALLOWED_FIELDS,
   },
   teachers: {
     collection: "teachers",
     permission: "teachers",
     label: "Teachers",
     revalidatePaths: ["/", "/teachers"],
+    hasPublishStatus: true,
+    allowedFields: TEACHER_ALLOWED_FIELDS,
   },
   "trial-requests": {
     collection: "trial_requests",
@@ -54,6 +100,8 @@ const MODULE_MAP: Record<string, ModuleConfig> = {
     permission: "pricing",
     label: "Pricing Plans",
     revalidatePaths: ["/", "/pricing"],
+    singletonOrSlugId: true,
+    hasPublishStatus: true,
   },
   blogs: {
     collection: "blogs",
@@ -61,24 +109,29 @@ const MODULE_MAP: Record<string, ModuleConfig> = {
     label: "Blog Posts",
     revalidatePaths: ["/", "/blog"],
     allowEditorDelete: false,
+    singletonOrSlugId: true,
+    hasPublishStatus: true,
   },
   testimonials: {
     collection: "testimonials",
     permission: "testimonials",
     label: "Testimonials",
     revalidatePaths: ["/"],
+    hasPublishStatus: true,
   },
   faqs: {
     collection: "faqs",
     permission: "faqs",
     label: "FAQs",
     revalidatePaths: ["/", "/faq"],
+    hasPublishStatus: true,
   },
   gallery: {
     collection: "gallery",
     permission: "gallery",
     label: "Gallery",
-    revalidatePaths: ["/"],
+    revalidatePaths: ["/", "/gallery"],
+    hasPublishStatus: true,
   },
   messages: {
     collection: "contactMessages",
@@ -89,13 +142,15 @@ const MODULE_MAP: Record<string, ModuleConfig> = {
     collection: "websiteContent",
     permission: "websiteContent",
     label: "Website Content",
-    revalidatePaths: ["/", "/about", "/contact"],
+    revalidatePaths: ["/", "/about", "/contact", "/pricing", "/safeguarding", "/terms", "/privacy-policy"],
+    singletonOrSlugId: true,
   },
   settings: {
     collection: "settings",
     permission: "settings",
     label: "Website Settings",
-    revalidatePaths: ["/", "/about", "/contact", "/pricing", "/courses"],
+    revalidatePaths: ["/", "/about", "/contact", "/pricing", "/courses", "/safeguarding", "/terms", "/privacy-policy"],
+    singletonOrSlugId: true,
   },
   notifications: {
     collection: "notifications",
@@ -143,6 +198,16 @@ const MODULE_MAP: Record<string, ModuleConfig> = {
     label: "Teacher Salaries",
   },
 };
+
+function sanitizeModuleInput(cfg: ModuleConfig, raw: Record<string, any>): Record<string, any> {
+  const clean: Record<string, any> = {};
+  for (const [k, v] of Object.entries(raw || {})) {
+    if (FORBIDDEN_CLIENT_FIELDS.has(k) || k === "id") continue;
+    if (cfg.allowedFields && !cfg.allowedFields.has(k)) continue;
+    clean[k] = v;
+  }
+  return clean;
+}
 
 function revalidatePublic(paths?: string[]) {
   if (!paths) return;
@@ -194,12 +259,17 @@ export async function GET(
     return NextResponse.json({ item: safeItem });
   }
 
-  const res = await listCollection(cfg.collection, auth.authToken, 400);
+  const pageToken = req.nextUrl.searchParams.get("pageToken") || undefined;
+  const pageSize = Math.min(500, Math.max(10, Number(req.nextUrl.searchParams.get("limit") || 400)));
+
+  const res = pageToken
+    ? await listCollectionPage(cfg.collection, auth.authToken, pageSize, pageToken)
+    : await listCollectionPage(cfg.collection, auth.authToken, pageSize);
   if (res.error) {
     return NextResponse.json({ error: res.error }, { status: 500 });
   }
 
-  let privMap = new Map<string, any>();
+  const privMap = new Map<string, any>();
   if (params.module === "teachers") {
     const privList = await listCollection("teacherPrivate", auth.authToken, 200);
     for (const p of privList.docs) {
@@ -207,7 +277,6 @@ export async function GET(
     }
   }
 
-  // Sort most recent first (or displayOrder ascending if present)
   const items = res.docs.map((d) => {
     if (params.module === "teachers") {
       return stripSecrets({ ...d.data, ...(privMap.get(d.id) || {}), id: d.id });
@@ -223,13 +292,17 @@ export async function GET(
     return dateB - dateA;
   });
 
-  return NextResponse.json({ items });
+  return NextResponse.json({ items, nextPageToken: res.nextPageToken });
 }
 
 export async function POST(
   req: NextRequest,
   { params }: { params: { module: string } }
 ) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   const cfg = MODULE_MAP[params.module];
   if (!cfg) {
     return NextResponse.json({ error: "Unknown module" }, { status: 404 });
@@ -250,24 +323,22 @@ export async function POST(
 
   try {
     const rawBody = await req.json();
-    const body =
-      params.module === "students" || params.module === "teachers"
-        ? stripSecrets(rawBody)
-        : rawBody;
+    const cleanInput = sanitizeModuleInput(cfg, rawBody);
     const now = new Date().toISOString();
 
     if (params.module === "teachers") {
-      const { publicData, privateData } = splitTeacherRecord(body);
-      const docId = publicData.id || `teacher-${Date.now().toString(36)}`;
+      const { publicData, privateData } = splitTeacherRecord(cleanInput);
+      const docId = `teacher-${crypto.randomBytes(5).toString("hex")}`;
       const isPub = (publicData.status || "published") === "published";
       const pubPayload = {
         ...publicData,
         status: isPub ? "published" : "draft",
         published: isPub,
+        isDemo: false,
         id: docId,
         createdBy: auth.admin.email,
         updatedBy: auth.admin.email,
-        createdAt: publicData.createdAt || now,
+        createdAt: now,
         updatedAt: now,
       };
       const result = await setDocument("teachers", pubPayload, docId, auth.authToken);
@@ -277,19 +348,22 @@ export async function POST(
       if (Object.keys(privateData).length > 0) {
         await setDocument(
           "teacherPrivate",
-          { ...privateData, teacherId: docId, updatedAt: now },
+          { ...privateData, teacherId: docId, isDemo: false, updatedAt: now },
           docId,
           auth.authToken
         );
       }
-      await logAdminActivity(
-        auth.authToken,
-        auth.admin,
-        "Created Teacher",
-        cfg.label,
-        `${auth.admin.name} created teacher profile (${docId}) with split private doc.`,
-        docId
-      );
+      await Promise.allSettled([
+        logAdminActivity(
+          auth.authToken,
+          auth.admin,
+          "Created Teacher",
+          cfg.label,
+          `${auth.admin.name} created teacher profile (${docId}) with split private doc.`,
+          docId
+        ),
+        syncPublicCounters(auth.authToken),
+      ]);
       revalidatePublic(cfg.revalidatePaths);
       return NextResponse.json({
         success: true,
@@ -298,12 +372,37 @@ export async function POST(
       });
     }
 
-    const docId = body.id || body.slug || undefined;
+    // Server-generate IDs cleanly for non-singleton collections (B6)
+    let docId: string | undefined;
+    if (cfg.singletonOrSlugId) {
+      const candidate = typeof rawBody.id === "string" && rawBody.id.trim()
+        ? rawBody.id.trim()
+        : typeof rawBody.slug === "string" && rawBody.slug.trim()
+        ? rawBody.slug.trim()
+        : undefined;
+      if (params.module === "settings" && candidate && !["general", "templateChecklist", "systemHealth", "counters", "demoState"].includes(candidate)) {
+        return NextResponse.json({ error: "Invalid settings document ID." }, { status: 400 });
+      }
+      docId = candidate || `${params.module}-${crypto.randomBytes(4).toString("hex")}`;
+    } else {
+      docId = `${params.module}-${crypto.randomBytes(5).toString("hex")}`;
+    }
+
+    const publishSync = cfg.hasPublishStatus
+      ? {
+          status: cleanInput.status === "draft" ? "draft" : "published",
+          published: cleanInput.status !== "draft",
+        }
+      : {};
+
     const payload = {
-      ...body,
+      ...cleanInput,
+      ...publishSync,
+      id: docId,
+      ...(params.module === "students" ? { isDemo: false } : {}),
       createdBy: auth.admin.email,
       updatedBy: auth.admin.email,
-      createdAt: body.createdAt || now,
+      createdAt: rawBody.createdAt && cfg.singletonOrSlugId ? rawBody.createdAt : now,
       updatedAt: now,
     };
 
@@ -322,14 +421,19 @@ export async function POST(
     );
 
     if (params.module === "students") {
-      await createAdminNotification(
-        "student",
-        "New Student Enrolled",
-        `${body.fullName || "A student"} was added by ${auth.admin.name}.`,
-        "/admin/students",
-        result.id,
-        auth.authToken
-      );
+      await Promise.allSettled([
+        createAdminNotification(
+          "student",
+          "New Student Enrolled",
+          `${cleanInput.fullName || "A student"} was added by ${auth.admin.name}.`,
+          "/admin/students",
+          result.id,
+          auth.authToken
+        ),
+        syncPublicCounters(auth.authToken),
+      ]);
+    } else if (params.module === "courses") {
+      await syncPublicCounters(auth.authToken);
     }
 
     revalidatePublic(cfg.revalidatePaths);
@@ -343,6 +447,10 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { module: string } }
 ) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   const cfg = MODULE_MAP[params.module];
   if (!cfg) {
     return NextResponse.json({ error: "Unknown module" }, { status: 404 });
@@ -363,14 +471,9 @@ export async function PATCH(
 
   try {
     const rawBody = await req.json();
-    const body =
-      params.module === "students" || params.module === "teachers"
-        ? stripSecrets(rawBody)
-        : rawBody;
-    const { id, ...updates } = body;
 
     // Special bulk action for notifications: markAllRead
-    if (params.module === "notifications" && body.action === "markAllRead") {
+    if (params.module === "notifications" && rawBody?.action === "markAllRead") {
       const list = await listCollection("notifications", auth.authToken, 200);
       for (const doc of list.docs) {
         if (!doc.data.read) {
@@ -380,16 +483,23 @@ export async function PATCH(
       return NextResponse.json({ success: true });
     }
 
+    const id = typeof rawBody?.id === "string" ? rawBody.id.trim() : "";
     if (!id) {
       return NextResponse.json({ error: "Record ID is required for update." }, { status: 400 });
     }
+
+    const updates = sanitizeModuleInput(cfg, rawBody);
 
     if (params.module === "teachers") {
       const { publicData, privateData } = splitTeacherRecord({ ...updates, id });
       const now = new Date().toISOString();
       if (Object.keys(publicData).length > 1) {
         const pubSync =
-          publicData.status !== undefined ? { published: publicData.status === "published" } : {};
+          publicData.status !== undefined
+            ? { published: publicData.status === "published" }
+            : publicData.published !== undefined
+            ? { status: publicData.published ? "published" : "draft" }
+            : {};
         await updateDocument(
           "teachers",
           id,
@@ -406,20 +516,31 @@ export async function PATCH(
           auth.authToken
         );
       }
-      await logAdminActivity(
-        auth.authToken,
-        auth.admin,
-        `Updated ${cfg.label}`,
-        cfg.label,
-        `${auth.admin.name} updated teacher ${id} (public/private split preserved).`,
-        id
-      );
+      await Promise.allSettled([
+        logAdminActivity(
+          auth.authToken,
+          auth.admin,
+          `Updated ${cfg.label}`,
+          cfg.label,
+          `${auth.admin.name} updated teacher ${id} (public/private split preserved).`,
+          id
+        ),
+        syncPublicCounters(auth.authToken),
+      ]);
       revalidatePublic(cfg.revalidatePaths);
       return NextResponse.json({ success: true, item: { ...publicData, ...privateData, id } });
     }
 
+    const publishSync =
+      cfg.hasPublishStatus && updates.status !== undefined
+        ? { published: updates.status === "published" }
+        : cfg.hasPublishStatus && updates.published !== undefined
+        ? { status: updates.published ? "published" : "draft" }
+        : {};
+
     const payload = {
       ...updates,
+      ...publishSync,
       updatedBy: auth.admin.email,
       updatedAt: new Date().toISOString(),
     };
@@ -440,6 +561,10 @@ export async function PATCH(
       );
     }
 
+    if (params.module === "students" || params.module === "courses") {
+      await syncPublicCounters(auth.authToken);
+    }
+
     revalidatePublic(cfg.revalidatePaths);
     return NextResponse.json({ success: true, item: result.data });
   } catch (err: any) {
@@ -451,6 +576,10 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: { module: string } }
 ) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
   const cfg = MODULE_MAP[params.module];
   if (!cfg) {
     return NextResponse.json({ error: "Unknown module" }, { status: 404 });
@@ -469,7 +598,6 @@ export async function DELETE(
     return NextResponse.json({ error: "Forbidden: Insufficient permissions" }, { status: 403 });
   }
 
-  // Prevent editors from deleting core items if configured
   if (auth.admin.role === "editor" && cfg.allowEditorDelete === false) {
     return NextResponse.json(
       { error: "Editors do not have permission to delete records in this module." },
@@ -498,6 +626,10 @@ export async function DELETE(
     `${auth.admin.name} deleted record ${id} from ${cfg.label}.`,
     id
   );
+
+  if (params.module === "students" || params.module === "courses" || params.module === "teachers") {
+    await syncPublicCounters(auth.authToken);
+  }
 
   revalidatePublic(cfg.revalidatePaths);
   return NextResponse.json({ success: true });

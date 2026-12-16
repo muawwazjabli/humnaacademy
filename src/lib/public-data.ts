@@ -1,6 +1,7 @@
-import { listCollection, getDocument } from "./firebase-rest";
+import { listCollection, getDocument, setDocument } from "./firebase-rest";
 import { getAdminAccessToken } from "./firebase-admin-sdk";
 import { isFirebaseConfigured } from "./firebase";
+import { isPublishedPublic } from "./constants";
 import { COURSES } from "@/data/courses";
 import { TEACHER_PROFILES } from "@/data/teachers";
 import { PRICING_PLANS } from "@/data/pricing";
@@ -37,30 +38,72 @@ export interface PublicSiteBundle {
     teachersCount: number;
   };
   isLiveFirebase: boolean;
+  fallbackReason?: string;
 }
 
 function sortByOrder<T extends { displayOrder?: number }>(items: T[]): T[] {
   return [...items].sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999));
 }
 
+function cleanSocialField(val: unknown): string {
+  return typeof val === "string" ? val.trim() : "";
+}
+
+/** Maintains a lightweight public counter doc so public pages don't read 300 student PII docs. */
+export async function syncPublicCounters(authToken?: string): Promise<void> {
+  try {
+    const token = authToken || (await getAdminAccessToken()) || undefined;
+    if (!token) return;
+    const [studentsRes, coursesRes, teachersRes] = await Promise.all([
+      listCollection<StudentRecord>("students", token, 500),
+      listCollection<Course>("courses", token, 200),
+      listCollection<TeacherProfile>("teachers", token, 200),
+    ]);
+    const activeStudents = studentsRes.docs.filter((d) => !d.data.isDemo && d.data.status !== "Inactive").length;
+    const publishedCourses = coursesRes.docs.filter((d) => isPublishedPublic(d.data)).length;
+    const publishedTeachers = teachersRes.docs.filter((d) => isPublishedPublic(d.data)).length;
+    await setDocument(
+      "settings",
+      {
+        id: "counters",
+        studentsCount: activeStudents,
+        coursesCount: publishedCourses,
+        teachersCount: publishedTeachers,
+        updatedAt: new Date().toISOString(),
+      },
+      "counters",
+      token
+    );
+  } catch {
+    // non-fatal counter refresh
+  }
+}
+
 export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
+  const defaultPublishedBlogs = BLOG_POSTS.filter((b) => isPublishedPublic(b));
+  const defaultPublishedCourses = COURSES.filter((c) => isPublishedPublic(c));
+  const defaultPublishedTeachers = TEACHER_PROFILES.filter((t) => isPublishedPublic(t));
+  const defaultPublishedPricing = PRICING_PLANS.filter((p) => isPublishedPublic(p));
+  const defaultPublishedFaqs = FAQS.filter((f) => isPublishedPublic(f));
+
   if (!isFirebaseConfigured()) {
     return {
-      courses: COURSES,
-      teachers: TEACHER_PROFILES,
-      pricingPlans: PRICING_PLANS,
-      blogs: BLOG_POSTS,
-      faqs: FAQS,
+      courses: defaultPublishedCourses,
+      teachers: defaultPublishedTeachers,
+      pricingPlans: defaultPublishedPricing,
+      blogs: defaultPublishedBlogs,
+      faqs: defaultPublishedFaqs,
       testimonials: [],
       gallery: [],
       websiteContent: DEFAULT_WEBSITE_CONTENT,
       settings: DEFAULT_WEBSITE_SETTINGS,
       liveCounts: {
-        coursesCount: COURSES.length,
+        coursesCount: defaultPublishedCourses.length,
         studentsCount: 0,
-        teachersCount: TEACHER_PROFILES.length,
+        teachersCount: defaultPublishedTeachers.length,
       },
       isLiveFirebase: false,
+      fallbackReason: "Firebase environment variables not configured.",
     };
   }
 
@@ -75,18 +118,22 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       faqsRes,
       testimonialsRes,
       galleryRes,
-      studentsRes,
+      countersRes,
       contentRes,
       settingsRes,
     ] = await Promise.all([
-      listCollection<Course>("courses", token, 100),
-      listCollection<TeacherProfile>("teachers", token, 100),
-      listCollection<PricingPlan>("pricingPlans", token, 50),
-      listCollection<BlogPost>("blogs", token, 100),
-      listCollection<FAQItem>("faqs", token, 150),
+      listCollection<Course>("courses", token, 200),
+      listCollection<TeacherProfile>("teachers", token, 200),
+      listCollection<PricingPlan>("pricingPlans", token, 100),
+      listCollection<BlogPost>("blogs", token, 200),
+      listCollection<FAQItem>("faqs", token, 200),
       listCollection<TestimonialRecord>("testimonials", token, 100),
-      listCollection<GalleryItem>("gallery", token, 100),
-      listCollection<StudentRecord>("students", token, 300),
+      listCollection<GalleryItem>("gallery", token, 200),
+      getDocument<{ studentsCount?: number; coursesCount?: number; teachersCount?: number }>(
+        "settings",
+        "counters",
+        token
+      ),
       getDocument<WebsiteContentData>("websiteContent", "main", token),
       getDocument<WebsiteSettingsData>("settings", "general", token),
     ]);
@@ -94,43 +141,58 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
     const rawCourses = coursesRes.docs.map((d) => d.data);
     const courses =
       rawCourses.length > 0
-        ? sortByOrder(rawCourses.filter((c) => c.status !== "draft"))
-        : COURSES;
+        ? sortByOrder(rawCourses.filter((c) => isPublishedPublic(c)))
+        : defaultPublishedCourses;
 
     // Draft teachers must NEVER appear on public pages; strip private teacher fields & gated photos
     const rawTeachers = teachersRes.docs.map((d) => sanitizePublicTeacher({ ...d.data, id: d.id }));
-    const publishedTeachers = sortByOrder(rawTeachers.filter((t) => t.status === "published"));
-    const teachers = rawTeachers.length > 0 ? publishedTeachers : TEACHER_PROFILES;
+    const publishedTeachers = sortByOrder(rawTeachers.filter((t) => isPublishedPublic(t)));
+    const teachers = rawTeachers.length > 0 ? publishedTeachers : defaultPublishedTeachers;
 
     const rawPricing = pricingRes.docs.map((d) => d.data);
     const pricingPlans =
       rawPricing.length > 0
-        ? sortByOrder(rawPricing.filter((p) => p.status !== "draft"))
-        : PRICING_PLANS;
+        ? sortByOrder(rawPricing.filter((p) => isPublishedPublic(p)))
+        : defaultPublishedPricing;
 
     const rawBlogs = blogsRes.docs.map((d) => d.data);
     const blogs =
       rawBlogs.length > 0
-        ? rawBlogs.filter((b) => b.status !== "draft")
-        : BLOG_POSTS;
+        ? rawBlogs.filter((b) => isPublishedPublic(b))
+        : defaultPublishedBlogs;
 
     const rawFaqs = faqsRes.docs.map((d) => d.data);
     const faqs =
       rawFaqs.length > 0
-        ? sortByOrder(rawFaqs.filter((f) => f.status !== "draft"))
-        : FAQS;
+        ? sortByOrder(rawFaqs.filter((f) => isPublishedPublic(f)))
+        : defaultPublishedFaqs;
 
     const testimonials = testimonialsRes.docs
       .map((d) => d.data)
-      .filter((t) => t.status === "published" && t.approvalStatus === "approved");
+      .filter((t) => isPublishedPublic(t) && t.approvalStatus === "approved");
 
     const gallery = sortByOrder(
-      galleryRes.docs.map((d) => d.data).filter((g) => g.status === "published")
+      galleryRes.docs.map((d) => d.data).filter((g) => isPublishedPublic(g))
     );
 
-    const activeStudents = studentsRes.docs
-      .map((d) => d.data)
-      .filter((s) => s.status !== "Inactive");
+    let studentsCount = Number(countersRes.doc?.data?.studentsCount ?? -1);
+    if (studentsCount < 0 && token) {
+      // One-time bootstrap if counters doc doesn't exist yet
+      const studentsRes = await listCollection<StudentRecord>("students", token, 200);
+      studentsCount = studentsRes.docs.filter((d) => !d.data.isDemo && d.data.status !== "Inactive").length;
+      await setDocument(
+        "settings",
+        {
+          id: "counters",
+          studentsCount,
+          coursesCount: courses.length,
+          teachersCount: publishedTeachers.length,
+          updatedAt: new Date().toISOString(),
+        },
+        "counters",
+        token
+      ).catch(() => {});
+    }
 
     const websiteContent: WebsiteContentData = contentRes.doc
       ? {
@@ -147,18 +209,33 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
               ? contentRes.doc.data.statistics
               : DEFAULT_WEBSITE_CONTENT.statistics,
           trustBadges: contentRes.doc.data.trustBadges || DEFAULT_WEBSITE_CONTENT.trustBadges,
+          policies: {
+            ...DEFAULT_WEBSITE_CONTENT.policies!,
+            ...(contentRes.doc.data.policies || {}),
+          },
         }
       : DEFAULT_WEBSITE_CONTENT;
 
-    const settings = settingsRes.doc
+    const rawSettings = settingsRes.doc?.data;
+    const rawSocial = (rawSettings?.social || {}) as Partial<WebsiteSettingsData["social"]>;
+    const mergedSocial = {
+      facebook: cleanSocialField(rawSocial.facebook ?? DEFAULT_WEBSITE_SETTINGS.social.facebook),
+      instagram: cleanSocialField(rawSocial.instagram ?? DEFAULT_WEBSITE_SETTINGS.social.instagram),
+      youtube: cleanSocialField(rawSocial.youtube ?? DEFAULT_WEBSITE_SETTINGS.social.youtube),
+      tiktok: cleanSocialField(rawSocial.tiktok ?? DEFAULT_WEBSITE_SETTINGS.social.tiktok),
+      x: cleanSocialField(rawSocial.x ?? DEFAULT_WEBSITE_SETTINGS.social.x),
+      linkedin: cleanSocialField(rawSocial.linkedin ?? DEFAULT_WEBSITE_SETTINGS.social.linkedin),
+    };
+
+    const settings: WebsiteSettingsData = rawSettings
       ? {
           ...DEFAULT_WEBSITE_SETTINGS,
-          ...settingsRes.doc.data,
+          ...rawSettings,
           siteUrl:
-            !settingsRes.doc.data.siteUrl || settingsRes.doc.data.siteUrl.includes("humnaacademy.com")
+            !rawSettings.siteUrl || rawSettings.siteUrl.includes("humnaacademy.com")
               ? DEFAULT_WEBSITE_SETTINGS.siteUrl
-              : settingsRes.doc.data.siteUrl,
-          social: DEFAULT_WEBSITE_SETTINGS.social,
+              : rawSettings.siteUrl.trim().replace(/\/+$/, ""),
+          social: mergedSocial,
         }
       : DEFAULT_WEBSITE_SETTINGS;
 
@@ -174,29 +251,29 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       settings,
       liveCounts: {
         coursesCount: courses.length,
-        studentsCount: activeStudents.length,
+        studentsCount: Math.max(0, studentsCount),
         teachersCount: publishedTeachers.length,
       },
       isLiveFirebase: true,
     };
-  } catch (err) {
-    console.warn("Falling back to static public data:", err);
+  } catch (err: any) {
     return {
-      courses: COURSES,
-      teachers: TEACHER_PROFILES,
-      pricingPlans: PRICING_PLANS,
-      blogs: BLOG_POSTS,
-      faqs: FAQS,
+      courses: defaultPublishedCourses,
+      teachers: defaultPublishedTeachers,
+      pricingPlans: defaultPublishedPricing,
+      blogs: defaultPublishedBlogs,
+      faqs: defaultPublishedFaqs,
       testimonials: [],
       gallery: [],
       websiteContent: DEFAULT_WEBSITE_CONTENT,
       settings: DEFAULT_WEBSITE_SETTINGS,
       liveCounts: {
-        coursesCount: COURSES.length,
+        coursesCount: defaultPublishedCourses.length,
         studentsCount: 0,
-        teachersCount: TEACHER_PROFILES.length,
+        teachersCount: defaultPublishedTeachers.length,
       },
       isLiveFirebase: false,
+      fallbackReason: err?.message || "Unable to fetch live catalog from Firestore.",
     };
   }
 }

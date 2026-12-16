@@ -14,7 +14,7 @@ const ARABIC_UI_MAP: Record<string, string> = {
   "Pricing & Packages": "الرسوم والباقات",
   "More": "المزيد",
   "About Us": "من نحن",
-  "About Humna Academy": "عن أكاديمية حُمنى",
+  "About Academy": "عن الأكاديمية",
   "Blog & Articles": "المدونة والمقالات",
   "Blog & Islamic Guides": "المدونة والأدلة الإسلامية",
   "FAQ": "الأسئلة الشائعة",

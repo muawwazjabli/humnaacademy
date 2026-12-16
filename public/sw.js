@@ -1,11 +1,10 @@
-const CACHE_NAME = "humna-portal-shell-v1";
-const OFFLINE_SHELL = ["/", "/portal", "/portal/student", "/portal/teacher", "/offline"];
+const CACHE_NAME = "academy-public-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(["/portal", "/manifest.json", "/logo.jpg"]).catch(() => {}))
+      .then((cache) => cache.addAll(["/", "/courses", "/pricing", "/manifest.webmanifest", "/logo.jpg"]).catch(() => {}))
   );
   self.skipWaiting();
 });
@@ -24,18 +23,26 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // Never cache authenticated API calls or admin routes
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) return;
+  // Never cache authenticated API calls, admin pages, or student/teacher portal navigation HTML
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/admin") ||
+    url.pathname.startsWith("/portal")
+  ) {
+    return;
+  }
 
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
           return res;
         })
-        .catch(() => caches.match(req).then((cached) => cached || caches.match("/portal")))
+        .catch(() => caches.match(req).then((cached) => cached || caches.match("/")))
     );
   }
 });

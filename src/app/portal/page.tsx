@@ -4,22 +4,32 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GraduationCap, BookOpen, Shield, ArrowRight, Sparkles, PlayCircle, Loader2, Eye } from "lucide-react";
+import { usePublicData } from "@/components/PublicDataContext";
 
 export default function UnifiedPortalHubPage() {
   const router = useRouter();
+  const { settings } = usePublicData();
+  const academyName = (settings?.academyName || "Online Quran Academy").trim();
   const [launchingDemo, setLaunchingDemo] = useState<"student" | "teacher" | null>(null);
   const [demoError, setDemoError] = useState("");
 
-  const launchDemo = async (role: "student" | "teacher") => {
+  const launchDemo = async (role: "student" | "teacher", overwriteConfirmed = false) => {
     setLaunchingDemo(role);
     setDemoError("");
     try {
       const res = await fetch("/api/portal/demo-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role, overwriteConfirmed }),
       });
       const json = await res.json();
+      if (res.status === 409 && json.requiresConfirmation) {
+        if (window.confirm(`${json.error} Replace your current portal session with the Demo session?`)) {
+          return launchDemo(role, true);
+        }
+        setLaunchingDemo(null);
+        return;
+      }
       if (!res.ok) throw new Error(json.error || "Could not start demo session.");
       router.push(role === "student" ? "/portal/student" : "/portal/teacher");
     } catch (err: any) {
@@ -33,7 +43,7 @@ export default function UnifiedPortalHubPage() {
       <div className="text-center space-y-3">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-deep/5 dark:bg-emerald-950/60 text-brand-emerald dark:text-brand-gold text-xs font-bold border border-brand-emerald/20">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>Humna Academy Portals</span>
+          <span>{academyName} Portals</span>
         </div>
         <h1 className="font-serif text-3xl sm:text-5xl font-bold text-gray-900 dark:text-white">
           Academy Learning &amp; Management Portals
