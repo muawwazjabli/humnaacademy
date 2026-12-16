@@ -100,7 +100,9 @@ export default function PricingPage() {
         const discountedTotal = Math.round(rawTotal * (1 - discountPct / 100) * 100) / 100;
         const savedAmount = Math.round((rawTotal - discountedTotal) * 100) / 100;
         const fmt = (n: number) =>
-          currency === "PKR" ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+          currency === "PKR"
+            ? Math.round(n).toLocaleString("en-US")
+            : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         return (
           <section className="bg-gradient-to-r from-emerald-50 to-amber-50/50 rounded-3xl p-6 sm:p-8 border border-brand-border/80 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-7 space-y-2">

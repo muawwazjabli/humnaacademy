@@ -5,6 +5,9 @@ import { LanguageProvider } from "@/components/LanguageContext";
 import { PublicDataProvider } from "@/components/PublicDataContext";
 import { PublicShell } from "@/components/PublicShell";
 import { PwaRegister } from "@/components/PwaRegister";
+import { FirebaseAppCheck } from "@/components/FirebaseAppCheck";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import { DEFAULT_SITE_URL } from "@/lib/constants";
 
@@ -85,6 +88,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen flex flex-col font-sans transition-colors duration-200">
+        <FirebaseAppCheck />
         <ThemeProvider>
           <LanguageProvider>
             <PublicDataProvider>
@@ -93,6 +97,8 @@ export default function RootLayout({
             </PublicDataProvider>
           </LanguageProvider>
         </ThemeProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

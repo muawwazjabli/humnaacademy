@@ -807,7 +807,7 @@ export const TrialBookingForm: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. FAM-HAMNA10"
+                  placeholder="e.g. FAM-HUMNA10"
                   value={formData.referralCode || ""}
                   onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.trim() })}
                   className="w-full px-3.5 py-3 rounded-xl border border-gray-200 dark:border-emerald-800 text-sm bg-gray-50 dark:bg-[#081d16]"
