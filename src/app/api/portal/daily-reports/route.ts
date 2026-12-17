@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { getDocument, listCollectionPage, queryCollectionByField, setDocument, updateDocument } from "@/lib/firebase-rest";
 import {
+  enforceMustChangePassword,
   getAuthenticatedStudent,
   getAuthenticatedTeacher,
   isRecordDemo,
+  resolvePortalActingRole,
   resolveScopedStudentId,
 } from "@/lib/portal-auth";
 import { getAuthenticatedAdmin } from "@/lib/auth-server";
@@ -25,13 +27,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const actingRole = resolvePortalActingRole(req, null, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+    const pwBlock = enforceMustChangePassword({ actingRole, studentAuth, teacherAuth });
+    if (pwBlock) return pwBlock;
+
     const { searchParams } = new URL(req.url);
     const requestedStudentId = searchParams.get("studentId") || searchParams.get("childId");
     const pageToken = searchParams.get("pageToken") || undefined;
     const pageSize = Math.min(250, Math.max(10, Number(searchParams.get("limit") || 150)));
 
     let targetStudentId = requestedStudentId;
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student" && studentAuth) {
       const scoped = resolveScopedStudentId(studentAuth, requestedStudentId);
       if (!scoped.allowed) {
         return NextResponse.json({ error: "Forbidden: cannot access another student's diary." }, { status: 403 });
@@ -45,21 +55,30 @@ export async function GET(req: NextRequest) {
 
     if (targetStudentId) {
       const qRes = await queryCollectionByField<DailyClassReport>("dailyReports", "studentId", targetStudentId, token, 250);
+      if (qRes.error) {
+        return NextResponse.json({ error: "Database temporarily unavailable (quota or network) — please try again shortly." }, { status: 503 });
+      }
       items = qRes.docs.map((d) => ({ ...d.data, id: d.id }));
     } else {
       const pg = await listCollectionPage<DailyClassReport>("dailyReports", token, pageSize, pageToken);
+      if (pg.error) {
+        return NextResponse.json({ error: "Database temporarily unavailable (quota or network) — please try again shortly." }, { status: 503 });
+      }
       items = pg.docs.map((d) => ({ ...d.data, id: d.id }));
       nextPageToken = pg.nextPageToken;
     }
 
-    // Strict demo isolation
-    if (studentAuth?.isDemoSession || teacherAuth?.isDemoSession) {
+    // Strict demo isolation scoped to acting role
+    const isDemoActing =
+      (actingRole === "student" && Boolean(studentAuth?.isDemoSession)) ||
+      (actingRole === "teacher" && Boolean(teacherAuth?.isDemoSession));
+    if (isDemoActing) {
       items = items.filter((r) => isRecordDemo(r));
-    } else if (!adminAuth) {
+    } else if (actingRole !== "admin") {
       items = items.filter((r) => !isRecordDemo(r));
     }
 
-    if (teacherAuth && !adminAuth) {
+    if (actingRole === "teacher" && teacherAuth) {
       const assignedIds = new Set(teacherAuth.students.map((s) => s.id));
       items = items.filter((r) => r.teacherId === teacherAuth.teacher.id || assignedIds.has(r.studentId));
     }
@@ -86,6 +105,10 @@ export async function POST(req: NextRequest) {
     }
     if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
       return NextResponse.json({ error: "Demo and read-only preview sessions cannot save Sabaq entries." }, { status: 403 });
+    }
+    if (!adminAuth) {
+      const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
+      if (pwBlock) return pwBlock;
     }
 
     const body = await req.json();
@@ -176,11 +199,19 @@ export async function PATCH(req: NextRequest) {
     if (!studentAuth && !teacherAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if ((studentAuth?.isDemoSession || teacherAuth?.isDemoSession || studentAuth?.isAdminPreview || teacherAuth?.isAdminPreview) && !adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+    const actingSession = actingRole === "student" ? studentAuth : actingRole === "teacher" ? teacherAuth : null;
+    if (actingRole !== "admin" && actingSession && (actingSession.isDemoSession || actingSession.isAdminPreview)) {
       return NextResponse.json({ error: "Demo and preview sessions are read-only." }, { status: 403 });
     }
+    const pwBlock = enforceMustChangePassword({ actingRole, studentAuth, teacherAuth });
+    if (pwBlock) return pwBlock;
 
-    const body = await req.json();
     const { id, homeworkDoneByParent, homeworkTask } = body;
     if (!id || typeof id !== "string") return NextResponse.json({ error: "Report ID is required." }, { status: 400 });
 
@@ -188,7 +219,7 @@ export async function PATCH(req: NextRequest) {
     const doc = await getDocument<DailyClassReport>("dailyReports", id, token);
     if (!doc.doc) return NextResponse.json({ error: "Report not found." }, { status: 404 });
 
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student" && studentAuth) {
       const scoped = resolveScopedStudentId(studentAuth, doc.doc.data.studentId);
       if (!scoped.allowed) {
         return NextResponse.json({ error: "Forbidden: cannot modify another student's homework." }, { status: 403 });

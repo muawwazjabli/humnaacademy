@@ -2,15 +2,20 @@
 
 import React, { useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { useAdmin } from "@/components/admin/AdminContext";
+import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ReminderRecord, StudentRecord } from "@/types";
 import { BellRing, Send, MessageCircle, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 
 export default function AdminRemindersPage() {
+  const { showToast } = useAdmin();
   const [dueQueue, setDueQueue] = useState<Omit<ReminderRecord, "id" | "status" | "createdAt">[]>([]);
   const [history, setHistory] = useState<ReminderRecord[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ReminderRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [manualForm, setManualForm] = useState({
     studentId: "",
@@ -85,9 +90,22 @@ export default function AdminRemindersPage() {
     setManualForm({ studentId: "", title: "Class & Study Reminder", message: "" });
   };
 
-  const handleDeleteLog = async (id: string) => {
-    await fetch(`/api/admin/reminders?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await loadAll();
+  const handleConfirmDeleteLog = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/admin/reminders?id=${encodeURIComponent(deleteTarget.id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Delete failed");
+      showToast("success", "Reminder log deleted.");
+      setDeleteTarget(null);
+      await loadAll();
+    } catch {
+      showToast("error", "Could not delete reminder log.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -231,7 +249,7 @@ export default function AdminRemindersPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleDeleteLog(rem.id)}
+                    onClick={() => setDeleteTarget(rem)}
                     aria-label="Delete reminder log"
                     title="Delete"
                     className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
@@ -244,6 +262,16 @@ export default function AdminRemindersPage() {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteLog}
+        loading={deleting}
+        title="Delete Reminder Log?"
+        message={`This will permanently remove the logged reminder "${deleteTarget?.title || ""}" for ${deleteTarget?.targetName || "recipient"}.`}
+        confirmLabel="Delete Log"
+      />
     </AdminShell>
   );
 }

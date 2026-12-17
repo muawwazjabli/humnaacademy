@@ -240,6 +240,9 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedContext | nu
     const authToken = saToken || activeIdToken;
 
     const adminRes = await getDocument<AdminUser>("admins", verifiedUser.uid, authToken);
+    if (adminRes.error) {
+      console.error("[auth-server] admin lookup failed:", adminRes.status, adminRes.error);
+    }
     if (!adminRes.doc) return null;
 
     const adminData = adminRes.doc.data;

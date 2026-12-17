@@ -126,6 +126,8 @@ interface ChecklistDiagnostics {
   isFirebaseConfigured?: boolean;
   hasServerApiKey?: boolean;
   hasServiceAccount?: boolean;
+  quotaExhausted?: boolean;
+  firestoreError?: string | null;
   hasRecaptchaSiteKey?: boolean;
   whatsappConfigured?: boolean;
   siteUrlConfigured?: boolean;
@@ -345,6 +347,7 @@ export default function TemplateSetupChecklistPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-[11px]">
           {[
             { label: "Firebase Config", ok: Boolean(diagnostics.isFirebaseConfigured) },
+            { label: "Firestore Healthy", ok: !diagnostics.quotaExhausted && !diagnostics.firestoreError },
             { label: "Server Auth Key (FIREBASE_API_KEY)", ok: Boolean(diagnostics.hasServerApiKey) },
             { label: "Trial Save Healthy", ok: diagnostics.lastSelfTestOk !== false },
             { label: "WhatsApp Configured", ok: Boolean(diagnostics.whatsappConfigured) },
@@ -367,6 +370,13 @@ export default function TemplateSetupChecklistPage() {
             </div>
           ))}
         </div>
+
+        {!loading && diagnostics.quotaExhausted && (
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200">
+            <strong>Firestore Quota Exhausted:</strong> Cloud Firestore returned HTTP 429 / <code>RESOURCE_EXHAUSTED</code>.
+            Public pages fall back to cached catalog + bundled defaults until Spark daily quota resets.
+          </div>
+        )}
 
         {!loading && diagnostics.hasServerApiKey === false && (
           <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200">

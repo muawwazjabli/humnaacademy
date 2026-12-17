@@ -39,11 +39,27 @@ export async function POST(req: NextRequest) {
       queryCollectionByField<TeacherPrivateRecord>("teacherPrivate", "email", cleanUsername, token, 10),
     ]);
 
+    const firstLookupError = byUser.error || byAuthEmail.error || byEmail.error;
+    if (firstLookupError) {
+      console.error("[TEACHER LOGIN DB ERROR]", firstLookupError);
+      return NextResponse.json(
+        { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+        { status: 503 }
+      );
+    }
+
     let match: TeacherProfile | null = null;
     const firstPriv = [...byUser.docs, ...byAuthEmail.docs, ...byEmail.docs].find((p) => !p.data.isDemo);
 
     if (firstPriv) {
       const pub = await getDocument<TeacherProfile>("teachers", firstPriv.id, token);
+      if (pub.error && pub.status !== 404) {
+        console.error("[TEACHER LOGIN PUB DB ERROR]", pub.status, pub.error);
+        return NextResponse.json(
+          { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+          { status: 503 }
+        );
+      }
       if (pub.doc && !pub.doc.data.isDemo) {
         match = { ...pub.doc.data, ...firstPriv.data, id: pub.doc.id };
       }
@@ -51,8 +67,15 @@ export async function POST(req: NextRequest) {
       // Fallback exact name lookup on teachers collection with paginated scan
       let pageToken: string | undefined = undefined;
       for (let page = 0; page < 5; page++) {
-        const pg: { docs: Array<{ id: string; data: TeacherProfile }>; nextPageToken?: string } =
+        const pg: { docs: Array<{ id: string; data: TeacherProfile }>; nextPageToken?: string; error?: string } =
           await listCollectionPage<TeacherProfile>("teachers", token, 200, pageToken);
+        if (pg.error) {
+          console.error("[TEACHER LOGIN SCAN DB ERROR]", pg.error);
+          return NextResponse.json(
+            { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+            { status: 503 }
+          );
+        }
         const foundPub = pg.docs.find(
           (d) => !d.data.isDemo && (d.data.name || "").trim().toLowerCase() === cleanUsername
         );

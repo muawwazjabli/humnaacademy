@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { deleteDocument, getDocument, listCollection, setDocument, updateDocument } from "@/lib/firebase-rest";
 import {
+  enforceMustChangePassword,
   getAuthenticatedStudent,
   getAuthenticatedTeacher,
   isRecordDemo,
+  resolvePortalActingRole,
   resolveScopedStudentId,
 } from "@/lib/portal-auth";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
@@ -22,11 +24,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const actingRole = resolvePortalActingRole(req, null, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+    const pwBlock = enforceMustChangePassword({ actingRole, studentAuth, teacherAuth });
+    if (pwBlock) return pwBlock;
+
     const { searchParams } = new URL(req.url);
     const requestedStudentId = searchParams.get("studentId") || searchParams.get("childId");
     let studentIdFilter = requestedStudentId;
 
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student" && studentAuth) {
       const scoped = resolveScopedStudentId(studentAuth, requestedStudentId);
       if (!scoped.allowed) {
         return NextResponse.json({ error: "Forbidden: cannot view another student's exam results." }, { status: 403 });
@@ -41,15 +51,18 @@ export async function GET(req: NextRequest) {
     const res = await listCollection<ExamRecord>("exams", token || undefined, 300);
     let items = res.docs.map((d) => ({ ...d.data, id: d.id }));
 
-    if (studentAuth?.isDemoSession || teacherAuth?.isDemoSession) {
+    const isDemoActing =
+      (actingRole === "student" && Boolean(studentAuth?.isDemoSession)) ||
+      (actingRole === "teacher" && Boolean(teacherAuth?.isDemoSession));
+    if (isDemoActing) {
       items = items.filter((e) => isRecordDemo(e));
-    } else if (!adminAuth) {
+    } else if (actingRole !== "admin") {
       items = items.filter((e) => !isRecordDemo(e));
     }
 
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student") {
       items = items.filter((e) => e.studentId === studentIdFilter);
-    } else if (teacherAuth && !adminAuth) {
+    } else if (actingRole === "teacher" && teacherAuth) {
       const assignedIds = new Set(teacherAuth.students.map((s) => s.id));
       items = items.filter((e) => e.teacherId === teacherAuth.teacher.id || assignedIds.has(e.studentId));
     }
@@ -74,6 +87,10 @@ export async function POST(req: NextRequest) {
     }
     if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
       return NextResponse.json({ error: "Demo or read-only preview mode cannot record exams." }, { status: 403 });
+    }
+    if (!adminAuth) {
+      const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
+      if (pwBlock) return pwBlock;
     }
 
     const body = await req.json();

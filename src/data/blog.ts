@@ -9,8 +9,8 @@ import { BlogPost } from "@/types";
 export const BLOG_POSTS: BlogPost[] = [
   {
     id: "blog-1",
-    slug: "how-to-start-learning-quran",
-    title: "How to Start Learning Quran: A Comprehensive Roadmap for Beginners",
+    slug: "quran-learning-stages-guide",
+    title: "Structured Online Quran Study Stages: A Step-by-Step Roadmap",
     excerpt:
       "Starting your Quranic journey can feel overwhelming. Here is a clear, step-by-step roadmap from letter recognition to fluent recitation.",
     metaTitle: "How to Start Learning Quran Online — Step-by-Step Beginner Guide",

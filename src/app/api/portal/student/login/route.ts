@@ -40,6 +40,15 @@ export async function POST(req: NextRequest) {
       queryCollectionByField<StudentRecord>("students", "email", cleanUsername, token, 10),
     ]);
 
+    const firstLookupError = byUser.error || byAuthEmail.error || byEmail.error;
+    if (firstLookupError) {
+      console.error("[STUDENT LOGIN DB ERROR]", firstLookupError);
+      return NextResponse.json(
+        { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+        { status: 503 }
+      );
+    }
+
     const candidateList = [...byUser.docs, ...byAuthEmail.docs, ...byEmail.docs]
       .map((d) => ({ ...d.data, id: d.id }))
       .filter((s) => !s.isDemo);
@@ -51,8 +60,15 @@ export async function POST(req: NextRequest) {
       const exactPhoneMatches: StudentRecord[] = [];
       let pageToken: string | undefined = undefined;
       for (let page = 0; page < 10; page++) {
-        const pg: { docs: Array<{ id: string; data: StudentRecord }>; nextPageToken?: string } =
+        const pg: { docs: Array<{ id: string; data: StudentRecord }>; nextPageToken?: string; error?: string } =
           await listCollectionPage<StudentRecord>("students", token, 200, pageToken);
+        if (pg.error) {
+          console.error("[STUDENT LOGIN PHONE LOOKUP DB ERROR]", pg.error);
+          return NextResponse.json(
+            { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+            { status: 503 }
+          );
+        }
         for (const d of pg.docs) {
           const s = { ...d.data, id: d.id };
           if (s.isDemo) continue;

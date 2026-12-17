@@ -18,6 +18,8 @@ export const TEACHER_PROFILES: TeacherProfile[] = [
     availability: "Flexible time zones (UK, US, Canada, Pakistan, Gulf)",
     isPlaceholder: true,
     isSample: true,
+    status: "published",
+    published: true,
   },
   {
     id: "teacher-female-placeholder-2",
@@ -36,6 +38,8 @@ export const TEACHER_PROFILES: TeacherProfile[] = [
     availability: "Morning and evening international time slots",
     isPlaceholder: true,
     isSample: true,
+    status: "published",
+    published: true,
   },
   {
     id: "teacher-hifz-placeholder-3",
@@ -53,5 +57,7 @@ export const TEACHER_PROFILES: TeacherProfile[] = [
     availability: "Early morning & weekend tracks",
     isPlaceholder: true,
     isSample: true,
+    status: "published",
+    published: true,
   }
 ];

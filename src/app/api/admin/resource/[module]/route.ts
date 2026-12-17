@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import {
   AdminModule,
   getAuthenticatedAdmin,
@@ -212,10 +212,12 @@ function sanitizeModuleInput(cfg: ModuleConfig, raw: Record<string, any>): Recor
 }
 
 function revalidatePublic(paths?: string[]) {
-  if (!paths) return;
   try {
-    for (const p of paths) {
-      revalidatePath(p);
+    revalidateTag("public-site-bundle");
+    if (paths) {
+      for (const p of paths) {
+        revalidatePath(p);
+      }
     }
   } catch {
     // ignore revalidation errors in edge cases

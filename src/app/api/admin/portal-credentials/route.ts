@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
       }
 
       const nextVersion = Number(record.sessionVersion || 1) + 1;
-      await updateDocument(
+      const saveStudentRes = await updateDocument(
         "students",
         recordId,
         {
@@ -205,6 +205,12 @@ export async function POST(req: NextRequest) {
         },
         auth.authToken
       );
+      if (!saveStudentRes.success) {
+        return NextResponse.json(
+          { error: saveStudentRes.error || "Failed to persist temporary password state to Firestore." },
+          { status: 500 }
+        );
+      }
 
       await logAdminActivity(
         auth.authToken,
@@ -298,7 +304,13 @@ export async function POST(req: NextRequest) {
         email: portalEmail || record.email || privRes.doc?.data?.email || "",
         updatedAt: now,
       };
-      await setDocument("teacherPrivate", privateDoc as any, recordId, auth.authToken);
+      const savePrivRes = await setDocument("teacherPrivate", privateDoc as any, recordId, auth.authToken);
+      if (!savePrivRes.success) {
+        return NextResponse.json(
+          { error: savePrivRes.error || "Failed to save teacher credentials state to Firestore." },
+          { status: 500 }
+        );
+      }
 
       await logAdminActivity(
         auth.authToken,

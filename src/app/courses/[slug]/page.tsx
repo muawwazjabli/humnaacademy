@@ -18,7 +18,7 @@ import { fetchPublicSiteBundle } from "@/lib/public-data";
 import { buildWhatsAppLink } from "@/lib/constants";
 import { Metadata } from "next";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 async function findCourse(slug: string) {
   const bundle = await fetchPublicSiteBundle();

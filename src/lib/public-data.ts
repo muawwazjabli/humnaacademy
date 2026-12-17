@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { listCollection, getDocument, setDocument } from "./firebase-rest";
 import { getAdminAccessToken } from "./firebase-admin-sdk";
 import { isFirebaseConfigured } from "./firebase";
@@ -87,7 +89,9 @@ export async function syncPublicCounters(authToken?: string): Promise<void> {
   }
 }
 
-export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
+let lastGoodLiveBundle: PublicSiteBundle | null = null;
+
+async function fetchPublicSiteBundleUncached(): Promise<PublicSiteBundle> {
   const defaultPublishedBlogs = BLOG_POSTS.filter((b) => isPublishedPublic(b));
   const defaultPublishedCourses = COURSES.filter((c) => isPublishedPublic(c));
   const defaultPublishedTeachers = TEACHER_PROFILES.filter((t) => isPublishedPublic(t));
@@ -132,23 +136,70 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       contentRes,
       settingsRes,
     ] = await Promise.all([
-      listCollection<Course>("courses", token, 200),
-      listCollection<TeacherProfile>("teachers", token, 200),
-      listCollection<PricingPlan>("pricingPlans", token, 100),
-      listCollection<BlogPost>("blogs", token, 200),
-      listCollection<FAQItem>("faqs", token, 200),
-      listCollection<TestimonialRecord>("testimonials", token, 100),
-      listCollection<GalleryItem>("gallery", token, 200),
+      listCollection<Course>("courses", token, 200, 120),
+      listCollection<TeacherProfile>("teachers", token, 200, 120),
+      listCollection<PricingPlan>("pricingPlans", token, 100, 120),
+      listCollection<BlogPost>("blogs", token, 200, 120),
+      listCollection<FAQItem>("faqs", token, 200, 120),
+      listCollection<TestimonialRecord>("testimonials", token, 100, 120),
+      listCollection<GalleryItem>("gallery", token, 200, 120),
       getDocument<{ studentsCount?: number; coursesCount?: number; teachersCount?: number }>(
         "settings",
         "counters",
-        token
+        token,
+        120
       ),
-      getDocument<WebsiteContentData>("websiteContent", "main", token),
-      getDocument<WebsiteSettingsData>("settings", "general", token),
+      getDocument<WebsiteContentData>("websiteContent", "main", token, 120),
+      getDocument<WebsiteSettingsData>("settings", "general", token, 120),
     ]);
 
     const rawSettings = settingsRes.doc?.data;
+    const listErrors = [
+      coursesRes.error,
+      teachersRes.error,
+      pricingRes.error,
+      blogsRes.error,
+      faqsRes.error,
+      testimonialsRes.error,
+      galleryRes.error,
+      contentRes.error,
+      settingsRes.error,
+    ].filter((e): e is string => Boolean(e));
+    const coreCollectionsFailed = Boolean(
+      coursesRes.error && pricingRes.error && blogsRes.error
+    );
+
+    if (coreCollectionsFailed) {
+      const reason = listErrors[0] || "Firestore reads unavailable.";
+      console.error("[public-data] Core Firestore reads failed:", reason);
+      if (lastGoodLiveBundle) {
+        return {
+          ...lastGoodLiveBundle,
+          fallbackReason: `Serving cached catalog (${reason})`,
+        };
+      }
+      return {
+        courses: defaultPublishedCourses,
+        teachers: defaultPublishedTeachers.filter(
+          (t) => Boolean(DEFAULT_WEBSITE_SETTINGS.showSampleProfiles) || (!t.isSample && !t.isPlaceholder)
+        ),
+        pricingPlans: defaultPublishedPricing,
+        blogs: defaultPublishedBlogs,
+        faqs: defaultPublishedFaqs,
+        testimonials: [],
+        gallery: [],
+        websiteContent: DEFAULT_WEBSITE_CONTENT,
+        settings: DEFAULT_WEBSITE_SETTINGS,
+        liveCounts: {
+          coursesCount: defaultPublishedCourses.length,
+          studentsCount: 0,
+          teachersCount: defaultPublishedTeachers.length,
+        },
+        isLiveFirebase: false,
+        fallbackReason: reason,
+      };
+    }
+
     const rawSocial = (rawSettings?.social || {}) as Partial<WebsiteSettingsData["social"]>;
     const mergedSocial = {
       facebook: cleanSocialField(rawSocial.facebook ?? DEFAULT_WEBSITE_SETTINGS.social.facebook),
@@ -198,11 +249,17 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         : defaultPublishedPricing;
 
     const rawBlogs = blogsRes.docs.map((d) => stripPublicAuditFields(d.data));
-    const blogs = (
+    const publishedLiveBlogs = rawBlogs.filter((b) => isPublishedPublic(b));
+    const guideSample = defaultPublishedBlogs.find((b) => b.slug === "quran-learning-stages-guide");
+    const hasGuideInFirestore = rawBlogs.some((b) => b.slug === "quran-learning-stages-guide");
+    const combinedBlogs =
       rawBlogs.length > 0
-        ? rawBlogs.filter((b) => isPublishedPublic(b))
-        : defaultPublishedBlogs
-    ).map((b) => ({
+        ? [
+            ...publishedLiveBlogs,
+            ...(guideSample && !hasGuideInFirestore ? [guideSample] : []),
+          ]
+        : defaultPublishedBlogs;
+    const blogs = combinedBlogs.map((b) => ({
       ...b,
       slug: String(b.slug || "").trim(),
     }));
@@ -262,7 +319,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         })
       : DEFAULT_WEBSITE_CONTENT;
 
-    return {
+    const bundle: PublicSiteBundle = {
       courses,
       teachers,
       pricingPlans,
@@ -277,9 +334,22 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         studentsCount: Math.max(0, studentsCount),
         teachersCount: publishedTeachers.length,
       },
-      isLiveFirebase: true,
+      isLiveFirebase: listErrors.length === 0,
+      ...(listErrors.length > 0 ? { fallbackReason: listErrors[0] } : {}),
     };
+    if (listErrors.length === 0) {
+      lastGoodLiveBundle = bundle;
+    }
+    return bundle;
   } catch (err: any) {
+    const reason = err?.message || "Unable to fetch live catalog from Firestore.";
+    console.error("[public-data] Unexpected fetch failure:", reason);
+    if (lastGoodLiveBundle) {
+      return {
+        ...lastGoodLiveBundle,
+        fallbackReason: `Serving cached catalog (${reason})`,
+      };
+    }
     return {
       courses: defaultPublishedCourses,
       teachers: defaultPublishedTeachers.filter(
@@ -298,7 +368,21 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         teachersCount: defaultPublishedTeachers.length,
       },
       isLiveFirebase: false,
-      fallbackReason: err?.message || "Unable to fetch live catalog from Firestore.",
+      fallbackReason: reason,
     };
   }
 }
+
+const getCachedPublicSiteBundle = unstable_cache(
+  async (): Promise<PublicSiteBundle> => fetchPublicSiteBundleUncached(),
+  ["public-site-bundle-v2"],
+  { revalidate: 120, tags: ["public-site-bundle"] }
+);
+
+/**
+ * Per-request memoized + cross-request cached public site bundle.
+ * Reduces Spark Firestore reads from ~130/view to at most 1 fetch per 120s window.
+ */
+export const fetchPublicSiteBundle = cache(async (): Promise<PublicSiteBundle> => {
+  return getCachedPublicSiteBundle();
+});

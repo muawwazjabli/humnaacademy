@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { useAdmin } from "@/components/admin/AdminContext";
 import { usePublicData } from "@/components/PublicDataContext";
 import { MakeupClassRecord, StudentRecord, TeacherProfile, LeaveRequestRecord } from "@/types";
 import {
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 
 export default function AdminSchedulePage() {
+  const { showToast } = useAdmin();
   const { settings } = usePublicData();
   const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -128,12 +130,30 @@ export default function AdminSchedulePage() {
   const handleApproveLeaveWithMakeup = async (reqItem: LeaveRequestRecord, grantMakeup: boolean) => {
     const newStartTime = reqItem.type === "reschedule" ? rescheduleSlotByReq[reqItem.id] || undefined : undefined;
     const newTeacherId = reqItem.type === "teacher_change" ? teacherChoiceByReq[reqItem.id] || undefined : undefined;
-    await fetch("/api/portal/leave-requests", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: reqItem.id, status: "approved", grantMakeup, newStartTime, newTeacherId }),
-    });
-    await loadAll();
+    if (reqItem.type === "reschedule" && !newStartTime) {
+      showToast("error", "Please pick a new class slot before approving this reschedule.");
+      return;
+    }
+    if (reqItem.type === "teacher_change" && !newTeacherId) {
+      showToast("error", "Please select a new teacher before approving this teacher change.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/portal/leave-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: reqItem.id, status: "approved", grantMakeup, newStartTime, newTeacherId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to approve request.");
+      showToast("success", "Request approved and applied.");
+      await loadAll();
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not approve request.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const suggestSubstitutesFor = (reqItem: LeaveRequestRecord) => {
@@ -159,7 +179,7 @@ export default function AdminSchedulePage() {
     if (!subTeacher) return;
     setSaving(true);
     try {
-      await fetch("/api/portal/leave-requests", {
+      const res = await fetch("/api/portal/leave-requests", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -169,6 +189,8 @@ export default function AdminSchedulePage() {
           adminNotes: `Substitute assigned: ${subTeacher.name}`,
         }),
       });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to assign substitute.");
       if (reqItem.studentId) {
         await fetch("/api/admin/reminders", {
           method: "POST",
@@ -183,7 +205,10 @@ export default function AdminSchedulePage() {
           }),
         });
       }
+      showToast("success", `Substitute ${subTeacher.name} confirmed.`);
       await loadAll();
+    } catch (err: any) {
+      showToast("error", err?.message || "Failed to assign substitute.");
     } finally {
       setSaving(false);
     }
@@ -395,20 +420,36 @@ export default function AdminSchedulePage() {
                           </button>
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleApproveLeaveWithMakeup(reqItem, true)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"
-                      >
-                        Approve + Makeup Credit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApproveLeaveWithMakeup(reqItem, false)}
-                        className="px-3 py-1.5 rounded-lg border border-gray-300 font-bold"
-                      >
-                        Approve Only
-                      </button>
+                      {(() => {
+                        const needsSlot = reqItem.type === "reschedule" && !(rescheduleSlotByReq[reqItem.id] || "");
+                        const needsTeacher = reqItem.type === "teacher_change" && !(teacherChoiceByReq[reqItem.id] || "");
+                        const approveBlocked = needsSlot || needsTeacher;
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              disabled={saving || approveBlocked}
+                              onClick={() => handleApproveLeaveWithMakeup(reqItem, true)}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              Approve + Makeup Credit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving || approveBlocked}
+                              onClick={() => handleApproveLeaveWithMakeup(reqItem, false)}
+                              className="px-3 py-1.5 rounded-lg border border-gray-300 font-bold disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              Approve Only
+                            </button>
+                            {approveBlocked && (
+                              <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                                {needsSlot ? "Pick a slot to approve" : "Pick a teacher to approve"}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                   );

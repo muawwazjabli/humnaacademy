@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeContext";
@@ -13,13 +12,11 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
 import { resolveSiteUrl } from "@/lib/constants";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const hdrs = headers();
-  const host = hdrs.get("x-forwarded-host") || hdrs.get("host") || "";
-  const proto = hdrs.get("x-forwarded-proto") || "https";
-  const requestOrigin = host ? `${proto}://${host}` : "";
+  const prodUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || "";
+  const requestOrigin = prodUrl ? `https://${prodUrl}` : "";
 
   const bundle = await fetchPublicSiteBundle();
   const settings = bundle.settings;

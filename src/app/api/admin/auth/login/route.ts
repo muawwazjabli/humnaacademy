@@ -34,6 +34,13 @@ export async function POST(req: NextRequest) {
 
     // Verify user has an active admin profile in Firestore `admins/{uid}`
     const adminCheck = await getDocument<AdminUser>("admins", authResult.uid, authToken);
+    if (adminCheck.error && adminCheck.status !== 404) {
+      console.error("[ADMIN LOGIN DB ERROR]", adminCheck.status, adminCheck.error);
+      return NextResponse.json(
+        { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+        { status: 503 }
+      );
+    }
     if (!adminCheck.doc) {
       return NextResponse.json(
         {

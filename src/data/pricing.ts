@@ -31,7 +31,9 @@ export const PRICING_PLANS: PricingPlan[] = [
       "Monthly student progress review",
       "Free 30-minute introductory trial session"
     ],
-    customPricingNote: "Indicative base rate. Final fee is confirmed upon schedule selection."
+    customPricingNote: "Indicative base rate. Final fee is confirmed upon schedule selection.",
+    status: "published",
+    published: true,
   },
   {
     id: "plan-3-days",
@@ -54,7 +56,9 @@ export const PRICING_PLANS: PricingPlan[] = [
       "Makeup class assistance for planned absences"
     ],
     isPopular: true,
-    customPricingNote: "Most popular choice for steady retention and confidence building."
+    customPricingNote: "Most popular choice for steady retention and confidence building.",
+    status: "published",
+    published: true,
   },
   {
     id: "plan-5-days",
@@ -76,7 +80,9 @@ export const PRICING_PLANS: PricingPlan[] = [
       "Priority scheduling in peak international evening slots",
       "Detailed bi-weekly progress reporting"
     ],
-    customPricingNote: "Strongly recommended for active Hifz students or intensive Qaida completion."
+    customPricingNote: "Strongly recommended for active Hifz students or intensive Qaida completion.",
+    status: "published",
+    published: true,
   }
 ];
 

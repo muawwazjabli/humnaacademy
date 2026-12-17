@@ -59,6 +59,13 @@ export async function POST(req: NextRequest) {
 
     if (role === "student") {
       const res = await getDocument<StudentRecord>("students", "student-demo", token || undefined);
+      if (res.error && res.status !== 404) {
+        console.error("[DEMO STUDENT DB ERROR]", res.status, res.error);
+        return NextResponse.json(
+          { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+          { status: 503 }
+        );
+      }
       if (!res.doc || !res.doc.data.isDemo) {
         return NextResponse.json(
           { error: "Demo student is not currently seeded. Click 'Sync Default Content' in Admin first." },
@@ -89,6 +96,13 @@ export async function POST(req: NextRequest) {
       return response;
     } else {
       const res = await getDocument<TeacherProfile>("teachers", "teacher-demo", token || undefined);
+      if (res.error && res.status !== 404) {
+        console.error("[DEMO TEACHER DB ERROR]", res.status, res.error);
+        return NextResponse.json(
+          { error: "Database temporarily unavailable (quota or network) — please try again shortly." },
+          { status: 503 }
+        );
+      }
       if (!res.doc || !res.doc.data.isDemo) {
         return NextResponse.json(
           { error: "Demo teacher is not currently seeded. Click 'Sync Default Content' in Admin first." },

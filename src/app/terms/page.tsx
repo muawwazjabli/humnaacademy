@@ -7,7 +7,7 @@ import { DEFAULT_WEBSITE_CONTENT } from "@/lib/default-content";
 import { resolveSiteUrl } from "@/lib/constants";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export async function generateMetadata(): Promise<Metadata> {
   const bundle = await fetchPublicSiteBundle();

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { usePublicData } from "@/components/PublicDataContext";
 import {
   CalendarCheck,
@@ -33,6 +34,7 @@ export default function AdminTodayPage() {
   const timeOptions = useMemo(() => getHalfHourTimeOptions(), []);
   const [loading, setLoading] = useState(true);
   const [resettingDemo, setResettingDemo] = useState(false);
+  const [resetDemoModalOpen, setResetDemoModalOpen] = useState(false);
 
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
@@ -84,16 +86,26 @@ export default function AdminTodayPage() {
     reqItem: LeaveRequestRecord,
     status: "approved" | "declined"
   ) => {
+    const newStartTime =
+      status === "approved" && reqItem.type === "reschedule"
+        ? rescheduleTimeById[reqItem.id] || ""
+        : "";
+    const newTeacherId =
+      status === "approved" && reqItem.type === "teacher_change"
+        ? teacherChoiceById[reqItem.id] || ""
+        : "";
+
+    if (status === "approved" && reqItem.type === "reschedule" && !newStartTime) {
+      showToast("error", "Please select a new class slot before approving a reschedule request.");
+      return;
+    }
+    if (status === "approved" && reqItem.type === "teacher_change" && !newTeacherId) {
+      showToast("error", "Please select a new teacher before approving a teacher-change request.");
+      return;
+    }
+
     setUpdatingReqId(reqItem.id);
     try {
-      const newStartTime =
-        status === "approved" && reqItem.type === "reschedule"
-          ? rescheduleTimeById[reqItem.id] || ""
-          : "";
-      const newTeacherId =
-        status === "approved" && reqItem.type === "teacher_change"
-          ? teacherChoiceById[reqItem.id] || ""
-          : "";
       const res = await fetch("/api/portal/leave-requests", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -108,11 +120,12 @@ export default function AdminTodayPage() {
           newTeacherId: newTeacherId || undefined,
         }),
       });
-      if (!res.ok) throw new Error("Update failed");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Update failed");
       showToast("success", `Request ${status}.`);
       await loadToday();
-    } catch {
-      showToast("error", "Failed to update request.");
+    } catch (err: any) {
+      showToast("error", err?.message || "Failed to update request.");
     } finally {
       setUpdatingReqId(null);
     }
@@ -187,6 +200,7 @@ export default function AdminTodayPage() {
       const res = await fetch("/api/admin/demo-reset", { method: "POST" });
       if (!res.ok) throw new Error("Failed");
       showToast("success", "Demo Showcase dataset reset cleanly.");
+      setResetDemoModalOpen(false);
       await loadToday();
     } catch {
       showToast("error", "Could not reset demo dataset.");
@@ -203,7 +217,7 @@ export default function AdminTodayPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleResetDemo}
+            onClick={() => setResetDemoModalOpen(true)}
             disabled={resettingDemo}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold hover:bg-amber-100"
           >
@@ -494,16 +508,37 @@ export default function AdminTodayPage() {
                             ))}
                           </select>
                         )}
-                        <button
-                          type="button"
-                          disabled={updatingReqId === reqItem.id}
-                          onClick={() => handleLeaveAction(reqItem, "approved")}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold"
-                        >
-                          {reqItem.type === "reschedule" || reqItem.type === "teacher_change"
-                            ? "Approve & Apply"
-                            : "Approve"}
-                        </button>
+                        {(() => {
+                          const needsSlot = reqItem.type === "reschedule" && !slotVal;
+                          const needsTeacher = reqItem.type === "teacher_change" && !teacherVal;
+                          const approveBlocked = needsSlot || needsTeacher;
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                disabled={updatingReqId === reqItem.id || approveBlocked}
+                                onClick={() => handleLeaveAction(reqItem, "approved")}
+                                title={
+                                  needsSlot
+                                    ? "Pick a new slot time first"
+                                    : needsTeacher
+                                    ? "Assign a new teacher first"
+                                    : undefined
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold disabled:opacity-45 disabled:cursor-not-allowed"
+                              >
+                                {reqItem.type === "reschedule" || reqItem.type === "teacher_change"
+                                  ? "Approve & Apply"
+                                  : "Approve"}
+                              </button>
+                              {approveBlocked && (
+                                <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                                  {needsSlot ? "Pick a slot to approve" : "Pick a teacher to approve"}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
                         <button
                           type="button"
                           disabled={updatingReqId === reqItem.id}
@@ -521,6 +556,16 @@ export default function AdminTodayPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={resetDemoModalOpen}
+        onCancel={() => setResetDemoModalOpen(false)}
+        onConfirm={handleResetDemo}
+        loading={resettingDemo}
+        title="Reset Demo Showcase Data?"
+        message="This will reset the isolated Demo Student, Demo Teacher, sample diary entries, invoices, and exam records back to their default showcase seed state. Real students and fees are untouched."
+        confirmLabel="Reset Demo Data"
+      />
     </AdminShell>
   );
 }

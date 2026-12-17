@@ -136,16 +136,16 @@ export default function StudentPortalPage() {
         setIsDemoSession(Boolean(data.isDemoSession || data.student?.isDemo));
         setAcademyMessages(data.messages || []);
 
-        const cParam = data.student?.id ? `?childId=${encodeURIComponent(data.student.id)}` : "";
+        const baseQuery = `?role=student${data.student?.id ? `&childId=${encodeURIComponent(data.student.id)}` : ""}`;
         // Load daily reports, leaves, fees, exams, monthly reports, makeups & parent messages in parallel
         const [rRes, lRes, fRes, exRes, prRes, mkRes, msgRes] = await Promise.all([
-          fetch(`/api/portal/daily-reports${cParam}`, { cache: "no-store" }),
-          fetch(`/api/portal/leave-requests${cParam}`, { cache: "no-store" }),
-          fetch(`/api/portal/fees${cParam}`, { cache: "no-store" }),
-          fetch(`/api/portal/exams${cParam}`, { cache: "no-store" }),
-          fetch(`/api/portal/parent-reports${cParam}`, { cache: "no-store" }),
-          fetch(`/api/portal/makeups${cParam}`, { cache: "no-store" }),
-          fetch(`/api/portal/messages${cParam}`, { cache: "no-store" }),
+          fetch(`/api/portal/daily-reports${baseQuery}`, { cache: "no-store" }),
+          fetch(`/api/portal/leave-requests${baseQuery}`, { cache: "no-store" }),
+          fetch(`/api/portal/fees${baseQuery}`, { cache: "no-store" }),
+          fetch(`/api/portal/exams${baseQuery}`, { cache: "no-store" }),
+          fetch(`/api/portal/parent-reports${baseQuery}`, { cache: "no-store" }),
+          fetch(`/api/portal/makeups${baseQuery}`, { cache: "no-store" }),
+          fetch(`/api/portal/messages${baseQuery}`, { cache: "no-store" }),
         ]);
 
         if (rRes.ok) {
@@ -258,7 +258,7 @@ export default function StudentPortalPage() {
       const res = await fetch("/api/portal/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: student.id, message: newMessageText }),
+        body: JSON.stringify({ requesterRole: "student", studentId: student.id, message: newMessageText }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to send message.");
@@ -288,6 +288,7 @@ export default function StudentPortalPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...leaveForm,
+          requesterRole: "student",
           studentId: student?.id,
         }),
       });
@@ -938,12 +939,14 @@ export default function StudentPortalPage() {
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                           req.status === "approved"
                             ? "bg-emerald-100 text-emerald-800"
-                            : req.status === "rejected"
+                            : req.status === "rejected" || req.status === "declined"
                             ? "bg-red-100 text-red-800"
                             : "bg-amber-100 text-amber-800"
                         }`}
                       >
-                        {req.status}
+                        {req.status === "rejected" || req.status === "declined"
+                          ? "Declined"
+                          : req.status}
                       </span>
                     </div>
                   ))}

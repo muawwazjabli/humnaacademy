@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
 import { deleteDocument, listCollection } from "@/lib/firebase-rest";
 
@@ -86,6 +86,7 @@ export async function POST() {
       `${auth.admin.name} cleared demo records (${JSON.stringify(deletedCounts)}). Courses, Pricing, and Settings preserved.`
     );
 
+    revalidateTag("public-site-bundle");
     revalidatePath("/");
     revalidatePath("/teachers");
     revalidatePath("/courses");

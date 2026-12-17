@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
 import { getDocument, listCollection, setDocument } from "@/lib/firebase-rest";
 import { COURSES } from "@/data/courses";
@@ -103,7 +104,7 @@ export async function POST(req: NextRequest) {
               id: b.slug,
               metaTitle: b.metaTitle || `${b.title} | ${DEFAULT_WEBSITE_SETTINGS.academyName}`,
               metaDescription: b.metaDescription || b.excerpt,
-              status: "published",
+              status: b.status === "published" ? "published" : "draft",
               createdAt: now,
               updatedAt: now,
             },
@@ -197,6 +198,10 @@ export async function POST(req: NextRequest) {
       "System",
       `Synced default & demo content into Firestore: ${JSON.stringify(seeded)}.`
     );
+
+    try {
+      revalidateTag("public-site-bundle");
+    } catch {}
 
     return NextResponse.json({ success: true, seeded });
   } catch (err: any) {

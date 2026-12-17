@@ -14,12 +14,13 @@ export interface FirebaseConfig {
 
 /**
  * Reads Firebase configuration from environment variables.
- * When running on the server, prefers server-only `FIREBASE_API_KEY` before `NEXT_PUBLIC_FIREBASE_API_KEY`.
+ * Server code strictly uses server-only `FIREBASE_API_KEY` (no fallback to browser key);
+ * client code uses `NEXT_PUBLIC_FIREBASE_API_KEY`.
  */
 export function getFirebaseConfig(): FirebaseConfig | null {
   const isServer = typeof window === "undefined";
   const apiKey = isServer
-    ? process.env.FIREBASE_API_KEY || process.env.NEXT_PUBLIC_FIREBASE_API_KEY || ""
+    ? process.env.FIREBASE_API_KEY || ""
     : process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
   const projectId = isServer
     ? process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || ""

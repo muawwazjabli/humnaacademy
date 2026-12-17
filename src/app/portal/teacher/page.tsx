@@ -139,8 +139,8 @@ export default function TeacherPortalPage() {
 
         // Load leave requests & safe parent messages
         const [lRes, mRes] = await Promise.all([
-          fetch("/api/portal/leave-requests", { cache: "no-store" }),
-          fetch("/api/portal/messages", { cache: "no-store" }),
+          fetch("/api/portal/leave-requests?role=teacher", { cache: "no-store" }),
+          fetch("/api/portal/messages?role=teacher", { cache: "no-store" }),
         ]);
         if (lRes.ok) {
           const lData = await lRes.json();

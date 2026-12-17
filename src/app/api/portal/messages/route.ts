@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { getDocument, listCollection, setDocument } from "@/lib/firebase-rest";
 import {
+  enforceMustChangePassword,
   getAuthenticatedStudent,
   getAuthenticatedTeacher,
   isRecordDemo,
+  resolvePortalActingRole,
   resolveScopedStudentId,
 } from "@/lib/portal-auth";
 import { getAuthenticatedAdmin } from "@/lib/auth-server";
@@ -28,11 +30,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const actingRole = resolvePortalActingRole(req, null, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+    const pwBlock = enforceMustChangePassword({ actingRole, studentAuth, teacherAuth });
+    if (pwBlock) return pwBlock;
+
     const { searchParams } = new URL(req.url);
     const requestedStudentId = searchParams.get("studentId") || searchParams.get("childId");
     let studentIdFilter = requestedStudentId;
 
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student" && studentAuth) {
       const scoped = resolveScopedStudentId(studentAuth, requestedStudentId);
       if (!scoped.allowed) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -44,15 +54,18 @@ export async function GET(req: NextRequest) {
     const res = await listCollection<PortalMessageRecord>("portalMessages", token || undefined, 250);
     let items = res.docs.map((d) => ({ ...d.data, id: d.id }));
 
-    if (studentAuth?.isDemoSession || teacherAuth?.isDemoSession) {
+    const isDemoActing =
+      (actingRole === "student" && Boolean(studentAuth?.isDemoSession)) ||
+      (actingRole === "teacher" && Boolean(teacherAuth?.isDemoSession));
+    if (isDemoActing) {
       items = items.filter((m) => isRecordDemo(m));
-    } else if (!adminAuth) {
+    } else if (actingRole !== "admin") {
       items = items.filter((m) => !isRecordDemo(m));
     }
 
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student") {
       items = items.filter((m) => m.studentId === studentIdFilter);
-    } else if (teacherAuth && !adminAuth) {
+    } else if (actingRole === "teacher" && teacherAuth) {
       const assignedIds = new Set(teacherAuth.students.map((s) => s.id));
       items = items.filter(
         (m) => m.teacherId === teacherAuth.teacher.id || assignedIds.has(m.studentId)
@@ -78,20 +91,22 @@ export async function POST(req: NextRequest) {
     if (!adminAuth && !teacherAuth && !studentAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (
-      (studentAuth?.isDemoSession ||
-        teacherAuth?.isDemoSession ||
-        studentAuth?.isAdminPreview ||
-        teacherAuth?.isAdminPreview) &&
-      !adminAuth
-    ) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+    const actingSession = actingRole === "student" ? studentAuth : actingRole === "teacher" ? teacherAuth : null;
+    if (actingRole !== "admin" && actingSession && (actingSession.isDemoSession || actingSession.isAdminPreview)) {
       return NextResponse.json(
         { error: "Demo and read-only preview sessions cannot send portal messages." },
         { status: 403 }
       );
     }
+    const pwBlock = enforceMustChangePassword({ actingRole, studentAuth, teacherAuth });
+    if (pwBlock) return pwBlock;
 
-    const body = await req.json();
     const messageText = String(body.message || "").trim();
     if (!messageText || messageText.length > 1500) {
       return NextResponse.json(
@@ -103,7 +118,7 @@ export async function POST(req: NextRequest) {
     const token = await getAdminAccessToken();
     let studentId = body.studentId ? String(body.studentId) : "";
 
-    if (studentAuth && !adminAuth && !teacherAuth) {
+    if (actingRole === "student" && studentAuth) {
       const scoped = resolveScopedStudentId(studentAuth, studentId);
       if (!scoped.allowed) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -121,23 +136,25 @@ export async function POST(req: NextRequest) {
     }
     const student = sDoc.doc.data;
 
-    if (teacherAuth && !adminAuth) {
+    if (actingRole === "teacher" && teacherAuth) {
       const owns = teacherAuth.students.some((s) => s.id === studentId);
       if (!owns) {
         return NextResponse.json({ error: "Forbidden: student not assigned to you." }, { status: 403 });
       }
     }
 
-    const senderRole: PortalMessageRecord["senderRole"] = adminAuth
-      ? "admin"
-      : teacherAuth
-      ? "teacher"
-      : "parent";
-    const senderName = adminAuth
-      ? adminAuth.admin.name
-      : teacherAuth
-      ? teacherAuth.teacher.name
-      : student.parentName || `Parent of ${student.fullName}`;
+    const senderRole: PortalMessageRecord["senderRole"] =
+      actingRole === "admin"
+        ? "admin"
+        : actingRole === "teacher"
+        ? "teacher"
+        : "parent";
+    const senderName =
+      actingRole === "admin" && adminAuth
+        ? adminAuth.admin.name
+        : actingRole === "teacher" && teacherAuth
+        ? teacherAuth.teacher.name
+        : student.parentName || `Parent of ${student.fullName}`;
 
     const id = `pmsg-${studentId}-${Date.now().toString(36)}`;
     const now = new Date().toISOString();

@@ -1,6 +1,11 @@
-TEMPLATE_VERSION=v1.3.1-template
+TEMPLATE_VERSION=v1.3.2-template
 RELEASE_DATE=2026-12-17
 FRAMEWORK=Next.js 14 + Firebase (Spark Free Tier Compatible) + Vercel (Hobby Free Tier Compatible)
+
+CHANGELOG (v1.3.2-template):
+- Acting-Role Isolation & Reschedule Flow (G1/G2): Scoped demo/preview guards strictly to the acting portal session on shared endpoints (stale demo teacher cookies no longer block real student submissions). Disabled reschedule/teacher-change approvals until a new slot or teacher is selected (both UI and PATCH HTTP 400 validation), added explicit Schedule approval error handling, and unified Declined/Rejected badges.
+- Spark Quota Resilience & Read Amplification Reduction (G3/G4/G5): Distinguished Firestore 429/5xx/network failures from 404 across firebase-rest and login/demo APIs (returning HTTP 503 temporarily unavailable cleanly). Added `status: "published"` / `published: true` to bundled default courses, pricing plans, teachers, and FAQs. Replaced dynamic `force-dynamic`/`headers()` on public layout/pages/sitemap/robots/manifest with React `cache()`, `unstable_cache` (120s tag-revalidated), and ISR (`revalidate = 120`/`300`), plus Setup Checklist quota diagnostics.
+- Security & Completion Fixes (G6): Enforced `mustChangePassword` server-side across portal APIs (HTTP 403 until changed), verified Firestore write results before returning issued temp passwords, removed server-side fallback to `NEXT_PUBLIC_FIREBASE_API_KEY`, added `<ConfirmModal>` to Reminder log delete and Today's Desk Reset Demo Data, aligned `.env.example` with all code-read variables, updated README to `v1.3.2-template`, and published a rich Markdown table + image starter guide visible on `/blog` and `/sitemap.xml`.
 
 CHANGELOG (v1.3.1-template):
 - Server Auth API Key Separation (F1/B14): Server authentication (`signInWithFirebasePassword`, `refreshFirebaseIdToken`, `verifyIdTokenWithFirebase`) strictly reads `FIREBASE_API_KEY` (never browser `NEXT_PUBLIC_FIREBASE_API_KEY`), fails closed/loudly when missing, and is flagged cleanly in Setup Checklist.

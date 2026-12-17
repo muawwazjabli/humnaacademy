@@ -121,10 +121,11 @@ function buildHeaders(authToken?: string): Record<string, string> {
 export async function listCollection<T = Record<string, any>>(
   collection: string,
   authToken?: string,
-  pageSize = 300
-): Promise<{ docs: FirestoreDoc<T>[]; error?: string }> {
+  pageSize = 300,
+  revalidateSeconds?: number
+): Promise<{ docs: FirestoreDoc<T>[]; error?: string; status?: number }> {
   const cfg = getBaseUrl();
-  if (!cfg) return { docs: [], error: "Firebase not configured" };
+  if (!cfg) return { docs: [], status: 500, error: "Firebase not configured" };
 
   try {
     const queryParams = new URLSearchParams({ pageSize: String(pageSize) });
@@ -134,15 +135,20 @@ export async function listCollection<T = Record<string, any>>(
       queryParams.set("key", cfg.apiKey);
     }
 
+    const fetchCacheOpts =
+      typeof revalidateSeconds === "number"
+        ? { next: { revalidate: revalidateSeconds, tags: ["public-site-bundle"] } }
+        : { cache: "no-store" as const };
+
     const res = await fetch(`${cfg.baseUrl}/${collection}?${queryParams.toString()}`, {
       method: "GET",
       headers: buildHeaders(authToken),
-      cache: "no-store",
+      ...fetchCacheOpts,
     });
 
     if (!res.ok) {
       const errText = await res.text();
-      return { docs: [], error: `Firestore GET ${collection} error (${res.status}): ${errText}` };
+      return { docs: [], status: res.status, error: `Firestore GET ${collection} error (${res.status}): ${errText}` };
     }
 
     const json = await res.json();
@@ -157,9 +163,9 @@ export async function listCollection<T = Record<string, any>>(
       };
     });
 
-    return { docs };
+    return { docs, status: 200 };
   } catch (err: any) {
-    return { docs: [], error: err?.message || "Firestore list exception" };
+    return { docs: [], status: 503, error: err?.message || "Firestore list exception" };
   }
 }
 
@@ -169,17 +175,22 @@ export async function listCollection<T = Record<string, any>>(
 export async function getDocument<T = Record<string, any>>(
   collection: string,
   docId: string,
-  authToken?: string
+  authToken?: string,
+  revalidateSeconds?: number
 ): Promise<{ doc: FirestoreDoc<T> | null; error?: string; status?: number }> {
   const cfg = getBaseUrl();
   if (!cfg) return { doc: null, error: "Firebase not configured" };
 
   try {
+    const fetchCacheOpts =
+      typeof revalidateSeconds === "number"
+        ? { next: { revalidate: revalidateSeconds, tags: ["public-site-bundle"] } }
+        : { cache: "no-store" as const };
     const keyParam = cfg.apiKey ? `?key=${cfg.apiKey}` : "";
     const res = await fetch(`${cfg.baseUrl}/${collection}/${encodeURIComponent(docId)}${keyParam}`, {
       method: "GET",
       headers: buildHeaders(authToken),
-      cache: "no-store",
+      ...fetchCacheOpts,
     });
 
     if (res.status === 404) {
@@ -203,7 +214,7 @@ export async function getDocument<T = Record<string, any>>(
       status: 200,
     };
   } catch (err: any) {
-    return { doc: null, error: err?.message || "Firestore get exception" };
+    return { doc: null, status: 503, error: err?.message || "Firestore get exception" };
   }
 }
 
@@ -374,14 +385,20 @@ export async function createDocumentWithServerTimestamp<T = Record<string, any>>
 export async function queryCollectionByField<T = Record<string, any>>(
   collection: string,
   field: string,
-  value: string,
+  value: string | boolean | number,
   authToken?: string,
   limit = 50
-): Promise<{ docs: FirestoreDoc<T>[]; error?: string }> {
+): Promise<{ docs: FirestoreDoc<T>[]; status?: number; error?: string }> {
   const cfg = getBaseUrl();
-  if (!cfg) return { docs: [], error: "Firebase not configured" };
+  if (!cfg) return { docs: [], status: 503, error: "Firebase not configured" };
 
   try {
+    const encodedValue =
+      typeof value === "boolean"
+        ? { booleanValue: value }
+        : typeof value === "number"
+          ? { integerValue: String(value) }
+          : { stringValue: value };
     const keyParam = cfg.apiKey ? `?key=${cfg.apiKey}` : "";
     const res = await fetch(`${cfg.baseUrl}:runQuery${keyParam}`, {
       method: "POST",
@@ -393,7 +410,7 @@ export async function queryCollectionByField<T = Record<string, any>>(
             fieldFilter: {
               field: { fieldPath: field },
               op: "EQUAL",
-              value: { stringValue: value },
+              value: encodedValue,
             },
           },
           limit,
@@ -404,7 +421,7 @@ export async function queryCollectionByField<T = Record<string, any>>(
 
     if (!res.ok) {
       const errText = await res.text();
-      return { docs: [], error: `Firestore query error (${res.status}): ${errText}` };
+      return { docs: [], status: res.status, error: `Firestore query error (${res.status}): ${errText}` };
     }
 
     const rows = (await res.json()) as Array<{ document?: any }>;
@@ -421,9 +438,9 @@ export async function queryCollectionByField<T = Record<string, any>>(
         };
       });
 
-    return { docs };
+    return { docs, status: 200 };
   } catch (err: any) {
-    return { docs: [], error: err?.message || "Firestore query exception" };
+    return { docs: [], status: 503, error: err?.message || "Firestore query exception" };
   }
 }
 
@@ -435,9 +452,9 @@ export async function listCollectionPage<T = Record<string, any>>(
   authToken?: string,
   pageSize = 50,
   pageToken?: string
-): Promise<{ docs: FirestoreDoc<T>[]; nextPageToken?: string; error?: string }> {
+): Promise<{ docs: FirestoreDoc<T>[]; nextPageToken?: string; error?: string; status?: number }> {
   const cfg = getBaseUrl();
-  if (!cfg) return { docs: [], error: "Firebase not configured" };
+  if (!cfg) return { docs: [], status: 500, error: "Firebase not configured" };
 
   try {
     const queryParams = new URLSearchParams({ pageSize: String(pageSize) });
@@ -452,7 +469,7 @@ export async function listCollectionPage<T = Record<string, any>>(
 
     if (!res.ok) {
       const errText = await res.text();
-      return { docs: [], error: `Firestore GET ${collection} error (${res.status}): ${errText}` };
+      return { docs: [], status: res.status, error: `Firestore GET ${collection} error (${res.status}): ${errText}` };
     }
 
     const json = await res.json();
@@ -466,9 +483,9 @@ export async function listCollectionPage<T = Record<string, any>>(
       };
     });
 
-    return { docs, nextPageToken: json.nextPageToken };
+    return { docs, nextPageToken: json.nextPageToken, status: 200 };
   } catch (err: any) {
-    return { docs: [], error: err?.message || "Firestore list page exception" };
+    return { docs: [], status: 503, error: err?.message || "Firestore list page exception" };
   }
 }
 

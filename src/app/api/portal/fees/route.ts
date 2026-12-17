@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { deleteDocument, getDocument, listCollection, queryCollectionByField, setDocument, updateDocument } from "@/lib/firebase-rest";
-import { getAuthenticatedStudent, isRecordDemo, resolveScopedStudentId } from "@/lib/portal-auth";
+import { enforceMustChangePassword, getAuthenticatedStudent, isRecordDemo, resolveScopedStudentId } from "@/lib/portal-auth";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
 import { FeeRecord, StudentRecord, WebsiteSettingsData } from "@/types";
 import { DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
@@ -23,6 +23,10 @@ export async function GET(req: NextRequest) {
 
     if (!studentAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!adminAuth) {
+      const pwBlock = enforceMustChangePassword({ actingRole: "student", studentAuth });
+      if (pwBlock) return pwBlock;
     }
 
     const { searchParams } = new URL(req.url);
@@ -110,8 +114,16 @@ export async function POST(req: NextRequest) {
     if (!studentAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!adminAuth) {
+      const pwBlock = enforceMustChangePassword({ actingRole: "student", studentAuth });
+      if (pwBlock) return pwBlock;
+    }
     if ((studentAuth?.isAdminPreview || studentAuth?.isDemoSession) && !adminAuth) {
       return NextResponse.json({ error: "Demo or read-only preview mode cannot submit fee updates." }, { status: 403 });
+    }
+    if (!adminAuth) {
+      const pwBlock = enforceMustChangePassword({ actingRole: "student", studentAuth });
+      if (pwBlock) return pwBlock;
     }
 
     const body = await req.json();

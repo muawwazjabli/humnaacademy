@@ -6,7 +6,7 @@ import { fetchPublicSiteBundle } from "@/lib/public-data";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { Metadata } from "next";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 async function findBlog(slug: string) {
   const bundle = await fetchPublicSiteBundle();

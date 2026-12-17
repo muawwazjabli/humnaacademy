@@ -1,4 +1,4 @@
-export const TEMPLATE_VERSION = "v1.3.1-template";
+export const TEMPLATE_VERSION = "v1.3.2-template";
 export const DEFAULT_ACADEMY_TIMEZONE = "Asia/Karachi";
 
 const RAW_SITE_ENV = (process.env.NEXT_PUBLIC_SITE_URL || "").trim();

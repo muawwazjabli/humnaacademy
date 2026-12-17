@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { updateDocument } from "@/lib/firebase-rest";
-import { getAuthenticatedTeacher } from "@/lib/portal-auth";
+import { enforceMustChangePassword, getAuthenticatedTeacher } from "@/lib/portal-auth";
 import { TeacherAvailabilitySlot } from "@/types";
 import { format24hTo12h } from "@/lib/schedule-utils";
 
@@ -18,6 +18,8 @@ export async function PUT(req: NextRequest) {
       { status: 403 }
     );
   }
+  const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
+  if (pwBlock) return pwBlock;
 
   try {
     const body = await req.json();

@@ -53,6 +53,17 @@ export async function GET() {
   const anySocialConfigured = Object.values(social).some((v) => typeof v === "string" && v.trim().length > 0);
   const sampleTeachersCount = teachersRes.docs.filter((d) => d.data.isSample || d.data.isPlaceholder).length;
   const sampleTestimonialsCount = testimonialsRes.docs.filter((d) => d.data.isSample).length;
+  const rawProbeErr =
+    teachersRes.error ||
+    testimonialsRes.error ||
+    (settingsRes.status !== 404 ? settingsRes.error : undefined) ||
+    publicBundle.fallbackReason ||
+    "";
+  const quotaExhausted =
+    teachersRes.status === 429 ||
+    testimonialsRes.status === 429 ||
+    settingsRes.status === 429 ||
+    /429|RESOURCE_EXHAUSTED|quota/i.test(rawProbeErr);
 
   return NextResponse.json({
     success: true,
@@ -63,6 +74,8 @@ export async function GET() {
       isFirebaseConfigured: isFirebaseConfigured(),
       hasServerApiKey: isServerFirebaseApiKeyConfigured(),
       hasServiceAccount: saActive,
+      quotaExhausted,
+      firestoreError: rawProbeErr || null,
       hasRecaptchaSiteKey: Boolean((process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || "").trim()),
       whatsappConfigured: Boolean((settingsData?.whatsappNumber || "").replace(/\D/g, "").length >= 7),
       siteUrlConfigured: Boolean((settingsData?.siteUrl || "").trim().length > 8),

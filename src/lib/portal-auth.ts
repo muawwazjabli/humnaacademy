@@ -1,7 +1,8 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "./firebase-admin-sdk";
-import { getDocument, listCollection } from "./firebase-rest";
+import { getDocument, listCollection, queryCollectionByField } from "./firebase-rest";
 import { StudentRecord, TeacherPrivateRecord, TeacherProfile } from "@/types";
 
 export const STUDENT_COOKIE_NAME = "humna_student_session";
@@ -154,16 +155,23 @@ export async function getAuthenticatedStudent(activeChildId?: string | null): Pr
   // Resolve siblings linked under the same Firebase Auth UID or familyId (excluding demo mixing)
   let siblings: StudentRecord[] = [primaryStudent];
   if (!isDemoSession && (primaryStudent.authUid || primaryStudent.familyId)) {
-    const allStudents = await listCollection<StudentRecord>("students", token || undefined, 500);
-    const matched = allStudents.docs
-      .map((d) => stripSecrets({ ...d.data, id: d.id }))
-      .filter((s) => {
-        if (s.isDemo) return false;
-        if (primaryStudent.authUid && s.authUid && s.authUid === primaryStudent.authUid) return true;
-        if (primaryStudent.familyId && s.familyId && s.familyId === primaryStudent.familyId) return true;
-        return s.id === primaryStudent.id;
-      });
-    if (matched.length > 0) siblings = matched;
+    const [byUid, byFamily] = await Promise.all([
+      primaryStudent.authUid
+        ? queryCollectionByField<StudentRecord>("students", "authUid", primaryStudent.authUid, token || undefined, 20)
+        : Promise.resolve({ docs: [] }),
+      primaryStudent.familyId
+        ? queryCollectionByField<StudentRecord>("students", "familyId", primaryStudent.familyId, token || undefined, 20)
+        : Promise.resolve({ docs: [] }),
+    ]);
+    const dedup = new Map<string, StudentRecord>();
+    for (const d of [...byUid.docs, ...byFamily.docs]) {
+      const s = stripSecrets({ ...d.data, id: d.id });
+      if (!s.isDemo) dedup.set(s.id, s);
+    }
+    if (dedup.size > 0) {
+      dedup.set(primaryStudent.id, primaryStudent);
+      siblings = Array.from(dedup.values());
+    }
   }
 
   const chosenStudent =
@@ -225,19 +233,38 @@ export async function getAuthenticatedTeacher(): Promise<{
     if (tokenVersion !== expectedVersion) return null;
   }
 
-  const sRes = await listCollection<StudentRecord>("students", token || undefined, 500);
-  const students = sRes.docs
-    .map((d) => stripSecrets({ ...d.data, id: d.id }))
-    .filter((s) => {
-      // Strict demo isolation: demo teacher only sees demo students; real teachers never see demo students
-      if (isDemoSession && !s.isDemo) return false;
-      if (!isDemoSession && s.isDemo) return false;
-      return (
-        s.assignedTeacherId === mergedTeacher.id ||
-        (s.assignedTeacherName &&
-          s.assignedTeacherName.toLowerCase() === mergedTeacher.name.toLowerCase())
-      );
-    });
+  let students: StudentRecord[] = [];
+  if (isDemoSession) {
+    const demoStudents = await queryCollectionByField<StudentRecord>("students", "isDemo", true, token || undefined, 20);
+    students = demoStudents.docs
+      .map((d) => stripSecrets({ ...d.data, id: d.id }))
+      .filter((s) => s.assignedTeacherId === mergedTeacher.id || (s.assignedTeacherName && s.assignedTeacherName.toLowerCase() === mergedTeacher.name.toLowerCase()));
+  } else {
+    const byTeacherId = await queryCollectionByField<StudentRecord>(
+      "students",
+      "assignedTeacherId",
+      mergedTeacher.id,
+      token || undefined,
+      200
+    );
+    students = byTeacherId.docs
+      .map((d) => stripSecrets({ ...d.data, id: d.id }))
+      .filter((s) => !s.isDemo);
+    // Fallback if students only matched by assignedTeacherName or index returned 0
+    if (students.length === 0 && !byTeacherId.error) {
+      const sRes = await listCollection<StudentRecord>("students", token || undefined, 300);
+      students = sRes.docs
+        .map((d) => stripSecrets({ ...d.data, id: d.id }))
+        .filter((s) => {
+          if (s.isDemo) return false;
+          return (
+            s.assignedTeacherId === mergedTeacher.id ||
+            (s.assignedTeacherName &&
+              s.assignedTeacherName.toLowerCase() === mergedTeacher.name.toLowerCase())
+          );
+        });
+    }
+  }
 
   return {
     session,
@@ -275,4 +302,74 @@ export function isRecordDemo(rec: { isDemo?: boolean; id?: string; studentId?: s
       rec.studentId === "student-demo" ||
       rec.teacherId === "teacher-demo"
   );
+}
+
+/**
+ * Determines which portal role is acting on shared endpoints so a stale cookie
+ * (e.g. an old Demo Teacher session cookie) never blocks or overrides a genuine Student action.
+ */
+export function resolvePortalActingRole(
+  req: NextRequest,
+  body?: Record<string, any> | null,
+  flags?: { hasAdmin?: boolean; hasTeacher?: boolean; hasStudent?: boolean }
+): "admin" | "teacher" | "student" | null {
+  const explicit = String(
+    body?.requesterRole || body?.senderRole || req.nextUrl.searchParams.get("role") || ""
+  )
+    .trim()
+    .toLowerCase();
+  if (explicit === "student" || explicit === "parent") return flags?.hasStudent === false ? null : "student";
+  if (explicit === "teacher") return flags?.hasTeacher === false ? null : "teacher";
+  if (explicit === "admin") return flags?.hasAdmin === false ? null : "admin";
+
+  const ref = (req.headers.get("referer") || "").toLowerCase();
+  if (ref.includes("/portal/student") && flags?.hasStudent) return "student";
+  if (ref.includes("/portal/teacher") && flags?.hasTeacher) return "teacher";
+  if (ref.includes("/admin") && flags?.hasAdmin) return "admin";
+
+  if (flags?.hasAdmin) return "admin";
+  if (flags?.hasStudent) return "student";
+  if (flags?.hasTeacher) return "teacher";
+  return null;
+}
+
+/**
+ * Enforces forced first-login password change server-side across portal APIs.
+ */
+export function enforceMustChangePassword(opts: {
+  actingRole: "admin" | "teacher" | "student" | null;
+  studentAuth?: Awaited<ReturnType<typeof getAuthenticatedStudent>>;
+  teacherAuth?: Awaited<ReturnType<typeof getAuthenticatedTeacher>>;
+}): NextResponse | null {
+  if (opts.actingRole === "student" && opts.studentAuth) {
+    if (
+      !opts.studentAuth.isDemoSession &&
+      !opts.studentAuth.isAdminPreview &&
+      opts.studentAuth.student.mustChangePassword === true
+    ) {
+      return NextResponse.json(
+        {
+          error: "Password change required before accessing portal features.",
+          mustChangePassword: true,
+        },
+        { status: 403 }
+      );
+    }
+  }
+  if (opts.actingRole === "teacher" && opts.teacherAuth) {
+    if (
+      !opts.teacherAuth.isDemoSession &&
+      !opts.teacherAuth.isAdminPreview &&
+      opts.teacherAuth.teacher.mustChangePassword === true
+    ) {
+      return NextResponse.json(
+        {
+          error: "Password change required before accessing portal features.",
+          mustChangePassword: true,
+        },
+        { status: 403 }
+      );
+    }
+  }
+  return null;
 }

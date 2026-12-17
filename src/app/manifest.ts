@@ -1,7 +1,7 @@
 import { MetadataRoute } from "next";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const bundle = await fetchPublicSiteBundle();

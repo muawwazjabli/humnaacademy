@@ -55,7 +55,7 @@ export const PublicDataProvider = ({
 
   const fetchLive = async () => {
     try {
-      const res = await fetch("/api/public/data", { cache: "no-store" });
+      const res = await fetch("/api/public/data", { cache: "default" });
       if (res.ok) {
         const data: PublicSiteBundle = await res.json();
         setBundle(data);
@@ -68,9 +68,11 @@ export const PublicDataProvider = ({
   };
 
   useEffect(() => {
-    // Background refresh keeps client fresh while SSR already rendered live data
-    fetchLive();
-  }, []);
+    // Only fetch client-side when SSR initialBundle was omitted (prevents redundant read hits)
+    if (!initialBundle) {
+      fetchLive();
+    }
+  }, [initialBundle]);
 
   return (
     <PublicDataContext.Provider value={{ ...bundle, loading, refresh: fetchLive }}>
