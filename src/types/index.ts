@@ -162,7 +162,7 @@ export interface BlogPost {
   };
   publishedAt: string;
   readTime: string;
-  draftNotice: string;
+  draftNotice?: string;
   tags: string[];
   metaTitle?: string;
   metaDescription?: string;
@@ -347,11 +347,11 @@ export interface LeaveRequestRecord {
   studentName?: string;
   teacherId?: string;
   teacherName?: string;
-  type: 'leave' | 'reschedule' | 'absence' | 'cancel_class';
+  type: 'leave' | 'reschedule' | 'absence' | 'cancel_class' | 'teacher_change';
   date: string;
   preferredNewTime?: string;
   reason: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'declined';
   adminNotes?: string;
   createdAt: string;
   updatedAt: string;
@@ -728,6 +728,10 @@ export interface WebsiteSettingsData {
   metaDescription: string;
   defaultLanguage: Language;
   defaultCurrency: 'USD' | 'GBP' | 'CAD' | 'AUD' | 'PKR';
+  academyTimezone?: string;
+  showSampleProfiles?: boolean;
+  siblingDiscount2Pct?: number;
+  siblingDiscount3PlusPct?: number;
   googleReviewsUrl?: string;
   googleReviewsRating?: string;
   googleReviewsCount?: string;

@@ -18,6 +18,7 @@ import {
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
+import { TEMPLATE_VERSION } from "@/lib/constants";
 
 interface ChecklistItem {
   id: string;
@@ -112,10 +113,18 @@ const CHECKLIST_ITEMS: ChecklistItem[] = [
     href: "/admin/website-settings?tab=general",
     linkLabel: "Verify Site URL & SEO",
   },
+  {
+    id: "api_key_restriction",
+    title: "13. Admin Login Works After API-Key Restrictions",
+    description: "Ensure server-only FIREBASE_API_KEY is configured in Vercel (unrestricted) before applying HTTP referrer limits to NEXT_PUBLIC_FIREBASE_API_KEY in GCP Console.",
+    href: "/admin/website-settings?tab=general",
+    linkLabel: "Open General Settings & Security Notes",
+  },
 ];
 
 interface ChecklistDiagnostics {
   isFirebaseConfigured?: boolean;
+  hasServerApiKey?: boolean;
   hasServiceAccount?: boolean;
   hasRecaptchaSiteKey?: boolean;
   whatsappConfigured?: boolean;
@@ -287,9 +296,14 @@ export default function TemplateSetupChecklistPage() {
       <div className="bg-white dark:bg-[#0b231b] p-6 rounded-2xl border border-gray-200 dark:border-emerald-900/50 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-serif font-bold text-lg text-gray-900 dark:text-white">
-              Launch Readiness Progress
-            </h3>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <h3 className="font-serif font-bold text-lg text-gray-900 dark:text-white">
+                Launch Readiness Progress
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full bg-brand-deep text-brand-gold font-mono text-[11px] font-bold">
+                Template {TEMPLATE_VERSION}
+              </span>
+            </div>
             <p className="text-xs text-gray-500">
               Complete these items before advertising your academy website publicly.
             </p>
@@ -328,9 +342,10 @@ export default function TemplateSetupChecklistPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-[11px]">
           {[
             { label: "Firebase Config", ok: Boolean(diagnostics.isFirebaseConfigured) },
+            { label: "Server Auth Key (FIREBASE_API_KEY)", ok: Boolean(diagnostics.hasServerApiKey) },
             { label: "Trial Save Healthy", ok: diagnostics.lastSelfTestOk !== false },
             { label: "WhatsApp Configured", ok: Boolean(diagnostics.whatsappConfigured) },
             { label: "Social Links Set", ok: Boolean(diagnostics.anySocialConfigured) },
@@ -352,6 +367,13 @@ export default function TemplateSetupChecklistPage() {
             </div>
           ))}
         </div>
+
+        {!loading && diagnostics.hasServerApiKey === false && (
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200">
+            <strong>Server Authentication Key Missing:</strong> <code>FIREBASE_API_KEY</code> is not set on the server.
+            Admin, student, and teacher logins fail closed when browser keys are referrer-restricted. Add an unrestricted server Web API Key as <code>FIREBASE_API_KEY</code> in Vercel Production env variables.
+          </div>
+        )}
 
         {diagnostics.publicFallbackReason && (
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">

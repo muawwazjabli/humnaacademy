@@ -21,11 +21,12 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { exportRecordsToCSV } from "@/lib/csv-export";
 import { Course, StudentRecord, TeacherProfile, TrialRequestRecord, TrialStatus } from "@/types";
-import { COMMON_TIMEZONES, COUNTRIES_LIST, TRIAL_SOURCES } from "@/lib/constants";
-import { format24hTo12h, getHalfHourTimeOptions, normalizeTo24h } from "@/lib/schedule-utils";
+import { COMMON_TIMEZONES, COUNTRIES_LIST, DEFAULT_ACADEMY_TIMEZONE, TRIAL_SOURCES } from "@/lib/constants";
+import { format24hTo12h, getDateIsoInTimeZone, getHalfHourTimeOptions, getMonthIsoInTimeZone, normalizeTo24h } from "@/lib/schedule-utils";
 
 const TRIAL_TIME_SLOTS = getHalfHourTimeOptions();
 
@@ -41,6 +42,8 @@ const TRIAL_STATUSES: TrialStatus[] = [
 
 function TrialRequestsContent() {
   const { showToast, globalSearch } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const searchParams = useSearchParams();
   const initialViewId = searchParams.get("view");
 
@@ -240,7 +243,7 @@ function TrialRequestsContent() {
           monthlyFee: "45",
           feeCurrency: "USD",
           feeDueDay: 5,
-          enrollmentDate: new Date().toISOString().slice(0, 10),
+          enrollmentDate: getDateIsoInTimeZone(new Date(), academyTz),
           status: "Active",
           referralCode: req.referralCode || "",
           trialReferenceId: req.referenceId,
@@ -257,7 +260,7 @@ function TrialRequestsContent() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             studentId: stJson.item.id,
-            month: new Date().toISOString().slice(0, 7),
+            month: getMonthIsoInTimeZone(new Date(), academyTz),
             grossAmount: 45,
             currency: "USD",
             dueDay: 5,

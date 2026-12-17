@@ -22,7 +22,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
     }
     if (isHoneypotTripped(body)) {
-      return NextResponse.json({ error: "Submission rejected." }, { status: 400 });
+      return NextResponse.json({
+        success: true,
+        dropped: true,
+        message: "Thank you for contacting us.",
+      });
     }
 
     const name = typeof body.name === "string" ? body.name.trim() : "";

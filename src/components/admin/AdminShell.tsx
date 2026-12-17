@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { TEMPLATE_VERSION } from "@/lib/constants";
 import {
   LayoutDashboard,
   BookOpen,
@@ -218,12 +219,22 @@ export const AdminShell = ({
 
         {/* Bottom Profile & Logout */}
         <div className="p-3 border-t border-white/10 space-y-2 shrink-0">
-          {!collapsed && (
+          {!collapsed ? (
             <div className="px-3 py-2 rounded-xl bg-black/25 border border-white/10">
               <p className="text-xs font-bold text-white truncate">{admin.name}</p>
               <p className="text-[10px] text-brand-gold font-semibold uppercase tracking-wider">
                 {roleBadgeLabel}
               </p>
+              <p className="mt-1 text-[10px] font-mono text-emerald-200/80">
+                Template {TEMPLATE_VERSION}
+              </p>
+            </div>
+          ) : (
+            <div
+              className="px-1 py-1 text-center text-[9px] font-mono text-emerald-200/80"
+              title={`Template ${TEMPLATE_VERSION}`}
+            >
+              {TEMPLATE_VERSION.replace("-template", "")}
             </div>
           )}
 

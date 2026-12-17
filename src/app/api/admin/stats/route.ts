@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedAdmin } from "@/lib/auth-server";
-import { listCollection } from "@/lib/firebase-rest";
+import { getDocument, listCollection } from "@/lib/firebase-rest";
+import { DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
+import { getDateIsoInTimeZone } from "@/lib/schedule-utils";
+import { WebsiteSettingsData } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +34,7 @@ export async function GET() {
       notificationsRes,
       activityRes,
       feesRes,
+      settingsRes,
     ] = await Promise.all([
       listCollection("students", token, 300),
       listCollection("teachers", token, 200),
@@ -42,6 +46,7 @@ export async function GET() {
       listCollection("notifications", token, 100),
       listCollection("activityLogs", token, 50),
       listCollection("feeRecords", token, 500),
+      getDocument<WebsiteSettingsData>("settings", "general", token).catch(() => null),
     ]);
 
     const students = studentsRes.docs.map((d) => d.data);
@@ -55,8 +60,9 @@ export async function GET() {
     const activities = activityRes.docs.map((d) => d.data);
     const fees = feesRes.docs.map((d) => d.data);
 
-    const currentMonthPrefix = new Date().toISOString().slice(0, 7); // YYYY-MM
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const academyTz = settingsRes?.doc?.data?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
+    const todayIso = getDateIsoInTimeZone(new Date(), academyTz);
+    const currentMonthPrefix = todayIso.slice(0, 7); // YYYY-MM
     let collectedThisMonth = 0;
     let outstandingAmount = 0;
     let overdueCount = 0;

@@ -14,16 +14,16 @@ export interface FirebaseConfig {
 
 /**
  * Reads Firebase configuration from environment variables.
+ * When running on the server, prefers server-only `FIREBASE_API_KEY` before `NEXT_PUBLIC_FIREBASE_API_KEY`.
  */
 export function getFirebaseConfig(): FirebaseConfig | null {
-  const apiKey =
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
-    process.env.FIREBASE_API_KEY ||
-    "";
-  const projectId =
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-    process.env.FIREBASE_PROJECT_ID ||
-    "";
+  const isServer = typeof window === "undefined";
+  const apiKey = isServer
+    ? process.env.FIREBASE_API_KEY || process.env.NEXT_PUBLIC_FIREBASE_API_KEY || ""
+    : process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
+  const projectId = isServer
+    ? process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || ""
+    : process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
 
   if (!projectId) {
     return null;
@@ -54,6 +54,35 @@ export function getFirebaseConfig(): FirebaseConfig | null {
 export function isFirebaseConfigured(): boolean {
   const config = getFirebaseConfig();
   return Boolean(config && config.projectId);
+}
+
+/**
+ * Strictly reads the server-only `FIREBASE_API_KEY` for server-side Firebase Identity Toolkit auth calls.
+ * Never falls back to `NEXT_PUBLIC_FIREBASE_API_KEY` (which may be HTTP-referrer restricted).
+ */
+export function getServerFirebaseApiKey(): string {
+  return (process.env.FIREBASE_API_KEY || "").trim();
+}
+
+export function isServerFirebaseApiKeyConfigured(): boolean {
+  return getServerFirebaseApiKey().length > 0;
+}
+
+export function getServerFirebaseConfig(): FirebaseConfig | null {
+  const base = getFirebaseConfig();
+  const serverApiKey = getServerFirebaseApiKey();
+  if (!base?.projectId || !serverApiKey) {
+    if (!serverApiKey && typeof window === "undefined") {
+      console.error(
+        "[FIREBASE CONFIG ERROR] Server-side FIREBASE_API_KEY environment variable is missing. Server auth will fail loudly until FIREBASE_API_KEY is configured."
+      );
+    }
+    return null;
+  }
+  return {
+    ...base,
+    apiKey: serverApiKey,
+  };
 }
 
 /**

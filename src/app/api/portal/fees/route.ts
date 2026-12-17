@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
-import { deleteDocument, getDocument, listCollection, setDocument, updateDocument } from "@/lib/firebase-rest";
+import { deleteDocument, getDocument, listCollection, queryCollectionByField, setDocument, updateDocument } from "@/lib/firebase-rest";
 import { getAuthenticatedStudent, isRecordDemo, resolveScopedStudentId } from "@/lib/portal-auth";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
-import { FeeRecord, StudentRecord } from "@/types";
-import { computeNetFee, formatReceiptNumber, resolveEffectiveFeeStatus } from "@/lib/schedule-utils";
+import { FeeRecord, StudentRecord, WebsiteSettingsData } from "@/types";
+import { DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
+import {
+  computeNetFee,
+  formatReceiptNumber,
+  getDateIsoInTimeZone,
+  getMonthIsoInTimeZone,
+  getSiblingDiscountPct,
+  resolveEffectiveFeeStatus,
+} from "@/lib/schedule-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -33,11 +41,14 @@ export async function GET(req: NextRequest) {
     const token = await getAdminAccessToken();
     const res = await listCollection<FeeRecord>("feeRecords", token || undefined, 400);
 
+    const settingsRes = await getDocument<WebsiteSettingsData>("settings", "general", token || undefined).catch(() => null);
+    const academyTz = settingsRes?.doc?.data?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
+
     let items = res.docs.map((d) => {
       const rec = { ...d.data, id: d.id } as FeeRecord;
       return {
         ...rec,
-        status: resolveEffectiveFeeStatus(rec),
+        status: resolveEffectiveFeeStatus(rec, academyTz),
       };
     });
 
@@ -56,7 +67,7 @@ export async function GET(req: NextRequest) {
 
     items.sort((a, b) => (b.dueDate || b.createdAt || "").localeCompare(a.dueDate || a.createdAt || ""));
 
-    const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+    const currentMonthPrefix = getMonthIsoInTimeZone(new Date(), academyTz);
     let collectedThisMonth = 0;
     let outstandingAmount = 0;
     let overdueCount = 0;
@@ -113,13 +124,20 @@ export async function POST(req: NextRequest) {
     }
 
     const token = await getAdminAccessToken();
-    const sDoc = await getDocument<StudentRecord>("students", studentId, token || undefined);
+    const [sDoc, settingsRes] = await Promise.all([
+      getDocument<StudentRecord>("students", studentId, token || undefined),
+      getDocument<WebsiteSettingsData>("settings", "general", token || undefined).catch(() => null),
+    ]);
     const student = sDoc.doc?.data;
+    const settingsData = settingsRes?.doc?.data;
+    const academyTz = settingsData?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
     const studentName = student?.fullName || studentAuth?.student.fullName || "Student";
 
-    const month: string = body.month || new Date().toISOString().slice(0, 7);
+    const academyToday = getDateIsoInTimeZone(new Date(), academyTz);
+    const academyMonth = academyToday.slice(0, 7);
+    const month: string = body.month || academyMonth;
     const dueDay = Number(body.dueDay ?? student?.feeDueDay ?? 5);
-    const monthPrefix = /^\d{4}-\d{2}/.test(month) ? month.slice(0, 7) : new Date().toISOString().slice(0, 7);
+    const monthPrefix = /^\d{4}-\d{2}/.test(month) ? month.slice(0, 7) : academyMonth;
     const dueDate =
       body.dueDate ||
       `${monthPrefix}-${String(Math.min(28, Math.max(1, dueDay))).padStart(2, "0")}`;
@@ -128,7 +146,25 @@ export async function POST(req: NextRequest) {
       body.grossAmount ??
         String(body.amount ?? student?.monthlyFee ?? "45").replace(/[^0-9.]/g, "")
     ) || 0;
-    const siblingDiscountPct = Number(body.siblingDiscountPct ?? student?.siblingDiscountPct ?? 0);
+
+    let autoSiblingPct = Number(student?.siblingDiscountPct ?? 0);
+    if (!autoSiblingPct && student?.familyId) {
+      const famQuery = await queryCollectionByField<StudentRecord>(
+        "students",
+        "familyId",
+        student.familyId,
+        token || undefined,
+        20
+      );
+      const famCount = famQuery.docs.filter((d) => !d.data.isDemo && d.data.status !== "Inactive").length;
+      if (famCount >= 2) {
+        autoSiblingPct = getSiblingDiscountPct(famCount, settingsData);
+      }
+    }
+
+    const siblingDiscountPct = Number(
+      body.siblingDiscountPct !== undefined ? body.siblingDiscountPct : autoSiblingPct
+    );
     const discountAmount = Number(body.discountAmount ?? student?.discountAmount ?? 0);
     const netAmount = computeNetFee(rawGross, siblingDiscountPct, discountAmount);
     const currency = body.currency || student?.feeCurrency || "USD";
@@ -154,9 +190,9 @@ export async function POST(req: NextRequest) {
       dueDate,
       dueDay,
       status: requestedStatus,
-      paymentDate: requestedStatus === "paid" ? (body.paymentDate || now.slice(0, 10)) : undefined,
+      paymentDate: requestedStatus === "paid" ? (body.paymentDate || academyToday) : undefined,
       paymentMethod: body.paymentMethod || "",
-      receiptNumber: requestedStatus === "paid" ? (body.receiptNumber || formatReceiptNumber(monthPrefix, feeId)) : "",
+      receiptNumber: requestedStatus === "paid" ? (body.receiptNumber || formatReceiptNumber(monthPrefix, feeId, academyTz)) : "",
       receiptUrl: body.receiptUrl || "",
       paidAt: requestedStatus === "paid" ? now : undefined,
       notes: body.notes || "",
@@ -197,10 +233,16 @@ export async function PATCH(req: NextRequest) {
     }
 
     const token = await getAdminAccessToken();
-    const existing = await getDocument<FeeRecord>("feeRecords", id, token || undefined);
+    const [existing, settingsRes] = await Promise.all([
+      getDocument<FeeRecord>("feeRecords", id, token || undefined),
+      getDocument<WebsiteSettingsData>("settings", "general", token || undefined).catch(() => null),
+    ]);
     if (!existing.doc) {
       return NextResponse.json({ error: "Fee record not found." }, { status: 404 });
     }
+    const academyTz = settingsRes?.doc?.data?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
+    const academyToday = getDateIsoInTimeZone(new Date(), academyTz);
+    const academyMonth = academyToday.slice(0, 7);
 
     const cur = existing.doc.data;
     const now = new Date().toISOString();
@@ -224,9 +266,9 @@ export async function PATCH(req: NextRequest) {
     };
 
     if (nextStatus === "paid") {
-      updates.paymentDate = paymentDate || cur.paymentDate || now.slice(0, 10);
+      updates.paymentDate = paymentDate || cur.paymentDate || academyToday;
       updates.paidAt = cur.paidAt || now;
-      updates.receiptNumber = cur.receiptNumber || formatReceiptNumber(cur.month || now.slice(0, 7), id);
+      updates.receiptNumber = cur.receiptNumber || formatReceiptNumber(cur.month || academyMonth, id, academyTz);
     }
 
     await updateDocument("feeRecords", id, updates as any, token || undefined);

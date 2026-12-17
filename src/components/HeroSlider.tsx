@@ -160,24 +160,30 @@ export const HeroSlider: React.FC = () => {
             <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
-          <div className="absolute bottom-1.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 sm:gap-3 bg-black/50 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-white/15">
+          {/* Slide Indicators & Counter (overflow-safe for 10+ slides) */}
+          <div className="absolute bottom-1.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 max-w-[92%] flex items-center gap-1 sm:gap-2.5 bg-black/55 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-white/15 overflow-x-auto scrollbar-none">
             {SLIDES.map((slide, index) => {
               const active = index === current;
+              const compactMode = totalSlides > 7;
               return (
                 <button
                   key={slide.id}
                   onClick={() => goToSlide(index)}
                   aria-label={`Go to slide ${index + 1}`}
                   data-compact-btn="true"
-                  className={`transition-all duration-300 rounded-full ${
+                  className={`shrink-0 transition-all duration-300 rounded-full ${
                     active
-                      ? "w-5 sm:w-9 h-1.5 sm:h-2.5 bg-gradient-to-r from-brand-gold to-brand-goldLight shadow-sm shadow-brand-gold/50"
+                      ? compactMode
+                        ? "w-4 sm:w-6 h-1.5 sm:h-2 bg-gradient-to-r from-brand-gold to-brand-goldLight shadow-sm shadow-brand-gold/50"
+                        : "w-5 sm:w-9 h-1.5 sm:h-2.5 bg-gradient-to-r from-brand-gold to-brand-goldLight shadow-sm shadow-brand-gold/50"
+                      : compactMode
+                      ? "w-1.5 sm:w-2 h-1.5 sm:h-2 bg-white/40 hover:bg-white/80"
                       : "w-1.5 sm:w-2.5 h-1.5 sm:h-2.5 bg-white/40 hover:bg-white/80"
                   }`}
                 />
               );
             })}
-            <span className="text-[10px] sm:text-xs font-semibold text-brand-gold ml-1 tabular-nums">
+            <span className="shrink-0 text-[10px] sm:text-xs font-semibold text-brand-gold ml-1 tabular-nums whitespace-nowrap">
               {formatSlideNum(current + 1)} / {formatSlideNum(totalSlides)}
             </span>
           </div>

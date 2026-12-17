@@ -3,9 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
+import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { FeeRecord, StudentRecord } from "@/types";
-import { PAYMENT_METHODS } from "@/lib/constants";
-import { computeNetFee } from "@/lib/schedule-utils";
+import { DEFAULT_ACADEMY_TIMEZONE, PAYMENT_METHODS } from "@/lib/constants";
+import { computeNetFee, getDateIsoInTimeZone, getMonthIsoInTimeZone, getSiblingDiscountPct } from "@/lib/schedule-utils";
 import { FeeReceiptModal } from "@/components/ReceiptAndReportModals";
 import { PaginationBar } from "@/components/PaginationBar";
 import {
@@ -23,7 +25,9 @@ import {
 } from "lucide-react";
 
 export default function AdminFeesPage() {
-  const { globalSearch } = useAdmin();
+  const { globalSearch, showToast } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [summary, setSummary] = useState({
@@ -41,15 +45,20 @@ export default function AdminFeesPage() {
   const [receiptFee, setReceiptFee] = useState<FeeRecord | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [payModalFee, setPayModalFee] = useState<FeeRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FeeRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const defaultMonth = getMonthIsoInTimeZone(new Date(), academyTz);
+  const defaultToday = getDateIsoInTimeZone(new Date(), academyTz);
 
   const [form, setForm] = useState({
     studentId: "",
-    month: new Date().toISOString().slice(0, 7),
+    month: defaultMonth,
     grossAmount: "45",
     currency: "USD",
     dueDay: 5,
-    dueDate: `${new Date().toISOString().slice(0, 7)}-05`,
+    dueDate: `${defaultMonth}-05`,
     siblingDiscountPct: 0,
     discountAmount: 0,
     status: "due" as FeeRecord["status"],
@@ -59,7 +68,7 @@ export default function AdminFeesPage() {
 
   const [payForm, setPayForm] = useState({
     status: "paid" as FeeRecord["status"],
-    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentDate: defaultToday,
     paymentMethod: "Bank Transfer",
     notes: "",
   });
@@ -96,7 +105,7 @@ export default function AdminFeesPage() {
     const famCount = st?.familyId
       ? students.filter((x) => x.familyId && x.familyId === st.familyId && !x.isDemo).length
       : 1;
-    const autoSiblingPct = famCount >= 3 ? 15 : famCount === 2 ? 10 : 0;
+    const autoSiblingPct = getSiblingDiscountPct(famCount, settings);
     setForm((prev) => ({
       ...prev,
       studentId: sid,
@@ -104,7 +113,7 @@ export default function AdminFeesPage() {
       currency: st?.feeCurrency || prev.currency || "USD",
       dueDay,
       dueDate: `${monthPrefix}-${String(Math.min(28, Math.max(1, dueDay))).padStart(2, "0")}`,
-      siblingDiscountPct: Number(st?.siblingDiscountPct ?? autoSiblingPct),
+      siblingDiscountPct: Number(st?.siblingDiscountPct ? st.siblingDiscountPct : autoSiblingPct),
       discountAmount: Number(st?.discountAmount || 0),
     }));
   };
@@ -124,9 +133,10 @@ export default function AdminFeesPage() {
         throw new Error(d.error || "Failed to create invoice");
       }
       setCreateOpen(false);
+      showToast("success", "Fee invoice created.");
       await loadAll();
     } catch (err: any) {
-      alert(err.message);
+      showToast("error", err.message || "Failed to create invoice.");
     } finally {
       setSaving(false);
     }
@@ -144,18 +154,29 @@ export default function AdminFeesPage() {
       });
       if (!res.ok) throw new Error("Failed to update payment");
       setPayModalFee(null);
+      showToast("success", "Fee payment recorded.");
       await loadAll();
     } catch (err: any) {
-      alert(err.message);
+      showToast("error", err.message || "Failed to update payment.");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this fee invoice permanently?")) return;
-    await fetch(`/api/portal/fees?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await loadAll();
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/portal/fees?id=${encodeURIComponent(deleteTarget.id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete invoice.");
+      showToast("success", "Fee invoice deleted.");
+      setDeleteTarget(null);
+      await loadAll();
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not delete fee invoice.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const filtered = useMemo(() => {
@@ -348,7 +369,7 @@ export default function AdminFeesPage() {
                                 setPayModalFee(fee);
                                 setPayForm({
                                   status: "paid",
-                                  paymentDate: new Date().toISOString().slice(0, 10),
+                                  paymentDate: getDateIsoInTimeZone(new Date(), academyTz),
                                   paymentMethod: fee.paymentMethod || "Bank Transfer",
                                   notes: fee.notes || "",
                                 });
@@ -387,7 +408,7 @@ export default function AdminFeesPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDelete(fee.id)}
+                            onClick={() => setDeleteTarget(fee)}
                             aria-label="Delete invoice"
                             title="Delete Invoice"
                             className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
@@ -627,6 +648,16 @@ export default function AdminFeesPage() {
       )}
 
       <FeeReceiptModal fee={receiptFee} onClose={() => setReceiptFee(null)} />
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        loading={deleting}
+        title="Delete Fee Invoice?"
+        message={`This will permanently remove ${deleteTarget?.studentName}'s fee invoice (${deleteTarget?.month || ""}).`}
+        confirmLabel="Delete Invoice"
+      />
     </AdminShell>
   );
 }

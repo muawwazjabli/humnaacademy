@@ -9,7 +9,8 @@ import {
   setDocument,
 } from "@/lib/firebase-rest";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
-import { isFirebaseConfigured } from "@/lib/firebase";
+import { isFirebaseConfigured, isServerFirebaseApiKeyConfigured } from "@/lib/firebase";
+import { TEMPLATE_VERSION } from "@/lib/constants";
 import { fetchPublicSiteBundle } from "@/lib/public-data";
 import { verifySameOrigin } from "@/lib/csrf";
 import { TeacherProfile, TestimonialRecord, WebsiteSettingsData } from "@/types";
@@ -55,10 +56,12 @@ export async function GET() {
 
   return NextResponse.json({
     success: true,
+    templateVersion: TEMPLATE_VERSION,
     completed: res.doc?.data?.completed || {},
     updatedAt: res.doc?.data?.updatedAt || null,
     diagnostics: {
       isFirebaseConfigured: isFirebaseConfigured(),
+      hasServerApiKey: isServerFirebaseApiKeyConfigured(),
       hasServiceAccount: saActive,
       hasRecaptchaSiteKey: Boolean((process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || "").trim()),
       whatsappConfigured: Boolean((settingsData?.whatsappNumber || "").replace(/\D/g, "").length >= 7),

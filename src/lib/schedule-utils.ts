@@ -333,6 +333,41 @@ export function generateAvailableSlotsForDate(
   return Array.from(slotLabels.keys()).map((label) => ({ value: label, label }));
 }
 
+export function getDateIsoInTimeZone(date: Date = new Date(), timeZone = "Asia/Karachi"): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || "Asia/Karachi" }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+export function getMonthIsoInTimeZone(date: Date = new Date(), timeZone = "Asia/Karachi"): string {
+  return getDateIsoInTimeZone(date, timeZone).slice(0, 7);
+}
+
+export function getWeekdayInTimeZone(date: Date = new Date(), timeZone = "Asia/Karachi"): string {
+  try {
+    const wk = new Intl.DateTimeFormat("en-US", {
+      timeZone: timeZone || "Asia/Karachi",
+      weekday: "short",
+    }).format(date);
+    return normalizeWeekday(wk) || "Mon";
+  } catch {
+    return "Mon";
+  }
+}
+
+export function getSiblingDiscountPct(
+  siblingCount: number,
+  settings?: { siblingDiscount2Pct?: number; siblingDiscount3PlusPct?: number } | null
+): number {
+  const twoPct = typeof settings?.siblingDiscount2Pct === "number" ? settings.siblingDiscount2Pct : 10;
+  const threePct = typeof settings?.siblingDiscount3PlusPct === "number" ? settings.siblingDiscount3PlusPct : 15;
+  if (siblingCount >= 3) return Math.max(0, Math.min(100, threePct));
+  if (siblingCount === 2) return Math.max(0, Math.min(100, twoPct));
+  return 0;
+}
+
 export function computeNetFee(
   grossAmount: number,
   siblingDiscountPct = 0,
@@ -363,8 +398,8 @@ export function parseNumericFee(raw: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function formatReceiptNumber(monthStr: string, feeId: string): string {
-  const cleanMonth = (monthStr || new Date().toISOString().slice(0, 7)).replace(/[^0-9]/g, "").slice(0, 6) || "202612";
+export function formatReceiptNumber(monthStr: string, feeId: string, academyTimezone = "Asia/Karachi"): string {
+  const cleanMonth = (monthStr || getMonthIsoInTimeZone(new Date(), academyTimezone)).replace(/[^0-9]/g, "").slice(0, 6) || "202612";
   const suffix = (feeId || "0001").replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();
   return `REC-${cleanMonth}-${suffix}`;
 }

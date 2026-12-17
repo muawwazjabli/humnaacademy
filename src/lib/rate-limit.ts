@@ -55,9 +55,16 @@ export function checkRateLimit(
   return { allowed: true, retryAfterSec: 0 };
 }
 
+export const HONEYPOT_FIELD_NAME = "website";
+
 /** Returns true if a spam honeypot field was populated by an automated bot. */
 export function isHoneypotTripped(body: Record<string, unknown> | null | undefined): boolean {
   if (!body || typeof body !== "object") return false;
-  const trap = body.website_url ?? body.company ?? body.hp_field ?? "";
+  const trap =
+    body[HONEYPOT_FIELD_NAME] ??
+    body.website_url ??
+    body.company ??
+    body.hp_field ??
+    "";
   return typeof trap === "string" && trap.trim().length > 0;
 }

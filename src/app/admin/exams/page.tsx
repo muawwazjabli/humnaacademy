@@ -3,13 +3,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
+import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ExamRecord, ExamType, StudentRecord } from "@/types";
-import { EXAM_TYPES } from "@/lib/constants";
+import { DEFAULT_ACADEMY_TIMEZONE, EXAM_TYPES } from "@/lib/constants";
+import { getDateIsoInTimeZone } from "@/lib/schedule-utils";
 import { PaginationBar } from "@/components/PaginationBar";
 import { Award, Plus, Search, Trash2, Loader2, X, CheckCircle2, AlertCircle } from "lucide-react";
 
 export default function AdminExamsPage() {
-  const { globalSearch } = useAdmin();
+  const { globalSearch, showToast } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [exams, setExams] = useState<ExamRecord[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -21,10 +26,12 @@ export default function AdminExamsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ExamRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState({
     studentId: "",
     type: "Qaida test" as ExamType,
-    date: new Date().toISOString().slice(0, 10),
+    date: getDateIsoInTimeZone(new Date(), academyTz),
     score: "90/100",
     sabaqScore: "",
     sabqiScore: "",
@@ -72,10 +79,20 @@ export default function AdminExamsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this exam record?")) return;
-    await fetch(`/api/portal/exams?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await loadAll();
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/portal/exams?id=${encodeURIComponent(deleteTarget.id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+      showToast("success", "Exam record deleted.");
+      setDeleteTarget(null);
+      await loadAll();
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not delete exam record.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const filtered = useMemo(() => {
@@ -208,7 +225,7 @@ export default function AdminExamsPage() {
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => handleDelete(ex.id)}
+                          onClick={() => setDeleteTarget(ex)}
                           aria-label="Delete assessment"
                           title="Delete"
                           className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
@@ -355,6 +372,16 @@ export default function AdminExamsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        loading={deleting}
+        title="Delete Exam Assessment?"
+        message={`This will permanently remove ${deleteTarget?.studentName}'s ${deleteTarget?.type || "exam"} record (${deleteTarget?.date || ""}).`}
+        confirmLabel="Delete Assessment"
+      />
     </AdminShell>
   );
 }

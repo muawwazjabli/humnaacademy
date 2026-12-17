@@ -22,10 +22,9 @@ export const BLOG_POSTS: BlogPost[] = [
       name: "Academic Curriculum Team",
       role: "Quranic Studies Department",
     },
-    publishedAt: "Starter Guide",
+    publishedAt: "2026-12-17",
     readTime: "6 min read",
-    draftNotice: "Starter template draft — review and publish from Admin → Blogs.",
-    status: "draft",
+    status: "published",
     tags: ["Quran Reading", "Beginner", "Noorani Qaida"],
     content: `
 ![Online Quran Learning Roadmap](/og-image.jpg)
@@ -34,6 +33,8 @@ export const BLOG_POSTS: BlogPost[] = [
 Every sacred journey begins with sincerity. The Prophet Muhammad (peace be upon him) said: *"The best among you are those who learn the Quran and teach it."* (Sahih al-Bukhari).
 
 ### Recommended Learning Progression
+
+![Structured Online Quran Study Roadmap](/og-image.jpg)
 
 | Stage | Focus Area | Typical Pace | Goal |
 | :--- | :--- | :--- | :--- |

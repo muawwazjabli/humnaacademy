@@ -7,8 +7,9 @@ import {
   isRecordDemo,
   resolveScopedStudentId,
 } from "@/lib/portal-auth";
-import { getAuthenticatedAdmin } from "@/lib/auth-server";
-import { LeaveRequestRecord, MakeupClassRecord, StudentRecord } from "@/types";
+import { createAdminNotification, getAuthenticatedAdmin } from "@/lib/auth-server";
+import { LeaveRequestRecord, MakeupClassRecord, StudentRecord, TeacherProfile } from "@/types";
+import { format24hTo12h } from "@/lib/schedule-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -72,9 +73,13 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { type = "absence", date, preferredNewTime = "", reason = "", studentId: bodyStudentId } = body;
-    const effectiveReason =
-      String(reason || "").trim() ||
-      (type === "teacher_change" ? "Requested teacher change (optional reason)" : "");
+    const defaultReasonByType: Record<string, string> = {
+      teacher_change: "Requested teacher change (optional reason)",
+      reschedule: preferredNewTime
+        ? `Requested class reschedule (preferred: ${preferredNewTime})`
+        : "Requested class reschedule",
+    };
+    const effectiveReason = String(reason || "").trim() || defaultReasonByType[type] || "";
 
     if (!date || !effectiveReason) {
       return NextResponse.json({ error: "Date and reason are required." }, { status: 400 });
@@ -84,23 +89,47 @@ export async function POST(req: NextRequest) {
     const now = new Date().toISOString();
 
     if (studentAuth && (!teacherAuth || body.requesterRole !== "teacher")) {
-      const reqId = `leave-${studentAuth.student.id}-${Date.now().toString(36)}`;
+      const scoped = resolveScopedStudentId(studentAuth, bodyStudentId);
+      if (!scoped.allowed) {
+        return NextResponse.json(
+          { error: "Forbidden: cannot submit leave/reschedule for another student." },
+          { status: 403 }
+        );
+      }
+      const targetStudent =
+        studentAuth.siblings?.find((c) => c.id === scoped.studentId) || studentAuth.student;
+
+      const reqId = `leave-${targetStudent.id}-${Date.now().toString(36)}`;
       const record: LeaveRequestRecord = {
         id: reqId,
         requesterRole: "student",
-        studentId: studentAuth.student.id,
-        studentName: studentAuth.student.fullName,
-        teacherId: studentAuth.student.assignedTeacherId || "",
-        teacherName: studentAuth.student.assignedTeacherName || "",
+        studentId: targetStudent.id,
+        studentName: targetStudent.fullName,
+        teacherId: targetStudent.assignedTeacherId || "",
+        teacherName: targetStudent.assignedTeacherName || "",
         type: type as LeaveRequestRecord["type"],
         date,
-        preferredNewTime,
-        reason: effectiveReason,
+        preferredNewTime: String(preferredNewTime || "").trim().slice(0, 120),
+        reason: effectiveReason.slice(0, 1000),
         status: "pending",
         createdAt: now,
         updatedAt: now,
       };
-      await setDocument("leaveRequests", record as any, reqId, token || undefined);
+      const saved = await setDocument("leaveRequests", record as any, reqId, token || undefined);
+      if (!saved.success) {
+        return NextResponse.json(
+          { error: saved.error || "Could not persist request to Firestore." },
+          { status: 500 }
+        );
+      }
+      await createAdminNotification(
+        "system",
+        `New ${type === "reschedule" ? "Reschedule" : type === "teacher_change" ? "Teacher Change" : "Leave/Absence"} Request`,
+        `${targetStudent.fullName} requested ${type} for ${date}${preferredNewTime ? ` (${preferredNewTime})` : ""}.`,
+        "/admin/today",
+        reqId,
+        token || undefined
+      ).catch(() => {});
       return NextResponse.json({ success: true, request: record });
     }
 
@@ -178,7 +207,15 @@ export async function PATCH(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { id, status, adminNotes = "", grantMakeup = false } = body;
+    const {
+      id,
+      status,
+      adminNotes = "",
+      grantMakeup = false,
+      newStartTime,
+      newWeekdays,
+      newTeacherId,
+    } = body;
 
     if (!id || !status) {
       return NextResponse.json({ error: "ID and Status are required." }, { status: 400 });
@@ -188,12 +225,45 @@ export async function PATCH(req: NextRequest) {
     const now = new Date().toISOString();
 
     const existing = await getDocument<LeaveRequestRecord>("leaveRequests", id, token || undefined);
+    if (!existing.doc) {
+      return NextResponse.json({ error: "Request not found." }, { status: 404 });
+    }
+    const reqData = existing.doc.data;
+    const notesParts: string[] = [];
+    if (adminNotes) notesParts.push(String(adminNotes).trim());
+
+    // Apply approved slot/teacher updates cleanly to student record (admin-only)
+    if (status === "approved" && adminAuth && reqData.studentId) {
+      const studentUpdates: Record<string, any> = { updatedAt: now };
+      if (newStartTime && typeof newStartTime === "string") {
+        studentUpdates.startTime = newStartTime;
+        studentUpdates.classTime = format24hTo12h(newStartTime);
+        notesParts.push(`New time: ${studentUpdates.classTime}`);
+      }
+      if (Array.isArray(newWeekdays) && newWeekdays.length > 0) {
+        studentUpdates.weekdays = newWeekdays;
+        studentUpdates.classDays = newWeekdays.join(", ");
+        notesParts.push(`New days: ${studentUpdates.classDays}`);
+      }
+      if (newTeacherId && typeof newTeacherId === "string") {
+        const tDoc = await getDocument<TeacherProfile>("teachers", newTeacherId, token || undefined);
+        const teacherName = tDoc.doc?.data?.name || "Assigned Teacher";
+        studentUpdates.assignedTeacherId = newTeacherId;
+        studentUpdates.assignedTeacherName = teacherName;
+        notesParts.push(`Assigned teacher: ${teacherName}`);
+      }
+      if (Object.keys(studentUpdates).length > 1) {
+        await updateDocument("students", reqData.studentId, studentUpdates, token || undefined);
+      }
+    }
+
+    const finalAdminNotes = notesParts.filter(Boolean).join(" • ");
     await updateDocument(
       "leaveRequests",
       id,
       {
         status,
-        adminNotes,
+        adminNotes: finalAdminNotes,
         updatedAt: now,
       },
       token || undefined

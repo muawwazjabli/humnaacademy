@@ -22,7 +22,7 @@ import {
 import { PricingCard } from "@/components/PricingCard";
 import { TrustBadges } from "@/components/TrustBadges";
 import { buildWhatsAppLink } from "@/lib/constants";
-import { parseNumericFee } from "@/lib/schedule-utils";
+import { getSiblingDiscountPct, parseNumericFee } from "@/lib/schedule-utils";
 import { trackEvent } from "@/lib/analytics";
 import { useLanguage } from "@/components/LanguageContext";
 import { usePublicData } from "@/components/PublicDataContext";
@@ -142,7 +142,9 @@ export default function PricingPage() {
         const baseFee = effectivePlanFee(activePlan, currency);
         const monthlyClasses = Math.max(1, (Number(activePlan.classesPerWeek) || 3) * 4);
         const perClassFee = baseFee / monthlyClasses;
-        const discountPct = siblingCount >= 3 ? 15 : siblingCount === 2 ? 10 : 0;
+        const discount2Pct = settings?.siblingDiscount2Pct ?? 10;
+        const discount3Pct = settings?.siblingDiscount3PlusPct ?? 15;
+        const discountPct = getSiblingDiscountPct(siblingCount, settings);
         const rawTotal = baseFee * siblingCount;
         const discountedTotal = Math.round(rawTotal * (1 - discountPct / 100) * 100) / 100;
         const savedAmount = Math.round((rawTotal - discountedTotal) * 100) / 100;
@@ -160,7 +162,7 @@ export default function PricingPage() {
                 Calculate Multi-Child Family Tuition ({currency})
               </h2>
               <p className="text-xs text-gray-600">
-                10% discount automatically applied for 2 siblings; 15% discount for 3+ children enrolled in the same family. Zero registration or hidden fees.
+                {discount2Pct}% discount automatically applied for 2 siblings; {discount3Pct}% discount for 3+ children enrolled in the same family. Zero registration or hidden fees.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                 <div>
@@ -174,9 +176,9 @@ export default function PricingPage() {
                     className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-200 bg-white font-semibold"
                   >
                     <option value={1}>1 Student (Standard Rate)</option>
-                    <option value={2}>2 Siblings (10% Family Discount)</option>
-                    <option value={3}>3 Siblings (15% Family Discount)</option>
-                    <option value={4}>4 Siblings (15% Family Discount)</option>
+                    <option value={2}>2 Siblings ({discount2Pct}% Family Discount)</option>
+                    <option value={3}>3 Siblings ({discount3Pct}% Family Discount)</option>
+                    <option value={4}>4 Siblings ({discount3Pct}% Family Discount)</option>
                   </select>
                 </div>
                 <div>

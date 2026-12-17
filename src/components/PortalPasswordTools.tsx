@@ -93,6 +93,12 @@ export const PortalChangePasswordModal: React.FC<{
       setError("New password must be at least 12 characters long.");
       return;
     }
+    if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
+      setError(
+        "Password must include at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special symbol (e.g. !@#$%)."
+      );
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError("New password and confirmation do not match.");
       return;
@@ -186,16 +192,18 @@ export const PortalChangePasswordModal: React.FC<{
           </div>
 
           <div>
-            <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-              New Password (min 12 chars: uppercase, lowercase &amp; number)
+            <label htmlFor="portal-new-pw" className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
+              New Password (min 12 chars: uppercase, lowercase, number &amp; symbol)
             </label>
             <div className="relative">
               <input
+                id="portal-new-pw"
                 type={showNew ? "text" : "password"}
                 required
                 minLength={12}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                aria-describedby="portal-pw-policy"
                 className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#081d16] text-xs"
               />
               <button
@@ -208,6 +216,9 @@ export const PortalChangePasswordModal: React.FC<{
                 {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            <p id="portal-pw-policy" className="text-[11px] text-gray-500 dark:text-emerald-200/70 mt-1">
+              Must include 12+ characters, uppercase (A–Z), lowercase (a–z), number (0–9), and symbol (e.g. !@#$%).
+            </p>
           </div>
 
           <div>

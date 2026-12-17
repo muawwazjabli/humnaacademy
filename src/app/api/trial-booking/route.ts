@@ -22,7 +22,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
     }
     if (isHoneypotTripped(raw)) {
-      return NextResponse.json({ error: "Submission rejected." }, { status: 400 });
+      return NextResponse.json({
+        success: true,
+        dropped: true,
+        referenceId: "IGNORED",
+        message: "Trial request received.",
+      });
     }
 
     const data = raw as Partial<TrialBookingPayload>;

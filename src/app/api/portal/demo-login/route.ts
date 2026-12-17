@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     if (isHoneypotTripped(body)) {
-      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+      return NextResponse.json({ success: true, dropped: true });
     }
 
     const { role, overwriteConfirmed = false } = body || {};

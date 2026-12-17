@@ -28,12 +28,13 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { CertificateModal } from "@/components/CertificateModal";
 import { exportRecordsToCSV } from "@/lib/csv-export";
 import { Course, FeeRecord, StudentRecord, StudentStatus, TeacherProfile, DailyClassReport } from "@/types";
-import { COMMON_TIMEZONES, COUNTRIES_LIST, DURATION_OPTIONS } from "@/lib/constants";
-import { WEEKDAY_KEYS, extractStudentSchedule, format24hTo12h, getHalfHourTimeOptions } from "@/lib/schedule-utils";
+import { COMMON_TIMEZONES, COUNTRIES_LIST, DEFAULT_ACADEMY_TIMEZONE, DURATION_OPTIONS } from "@/lib/constants";
+import { WEEKDAY_KEYS, extractStudentSchedule, format24hTo12h, getDateIsoInTimeZone, getHalfHourTimeOptions } from "@/lib/schedule-utils";
 import { PaginationBar } from "@/components/PaginationBar";
 
 const TIME_SLOTS = getHalfHourTimeOptions();
@@ -73,6 +74,8 @@ const EMPTY_STUDENT: Partial<StudentRecord> = {
 
 export default function AdminStudentsPage() {
   const { showToast, globalSearch } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -101,36 +104,125 @@ export default function AdminStudentsPage() {
   const [copiedResetLink, setCopiedResetLink] = useState(false);
   const [linkParentStudentId, setLinkParentStudentId] = useState("");
 
+  const persistStudentRecord = async (): Promise<StudentRecord | null> => {
+    if (!form.fullName || !form.whatsappNumber) {
+      showToast("error", "Student name and WhatsApp number are required.");
+      return null;
+    }
+
+    const weekdays = form.weekdays && form.weekdays.length > 0 ? form.weekdays : ["Mon", "Wed", "Fri"];
+    const startTime = form.startTime || "17:00";
+    const durationMinutes = Number(form.durationMinutes || 30);
+
+    // Strip server-managed Firebase Auth lifecycle fields so Save Student never invalidates an issued temp password or active session
+    const safeForm = { ...form } as Record<string, any>;
+    delete safeForm.hasPortalAccount;
+    delete safeForm.mustChangePassword;
+    delete safeForm.tempPasswordExpiresAt;
+    delete safeForm.authUid;
+    delete safeForm.authEmail;
+    delete safeForm.sessionVersion;
+    delete safeForm.passwordUpdatedAt;
+    if (form.hasPortalAccount && !String(form.portalUsername || "").trim()) {
+      delete safeForm.portalUsername;
+    }
+
+    const syncedPayload = {
+      ...safeForm,
+      weekdays,
+      startTime,
+      durationMinutes,
+      classDays: weekdays.join(", "),
+      classTime: format24hTo12h(startTime),
+      classDuration: `${durationMinutes} mins`,
+    };
+
+    const res = await fetch("/api/admin/resource/students", {
+      method: isNew || !form.id ? "POST" : "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(syncedPayload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "Failed to save student.");
+    const saved = (json.item || { ...form, id: json.id || form.id }) as StudentRecord;
+    setIsNew(false);
+    setForm((prev) => ({ ...prev, ...saved, id: saved.id || prev.id }));
+    return saved;
+  };
+
   const issueStudentPasswordReset = async (
-    studentId: string,
+    studentId?: string,
     portalUsername?: string,
     email?: string,
-    existingParentId?: string
+    existingParentId?: string,
+    options?: { saveModalFirst?: boolean }
   ) => {
-    setIssuingResetId(studentId);
+    const workingId = studentId || form.id || "";
+    setIssuingResetId(workingId || "saving-new");
     setGeneratedTempCreds(null);
-    const targetStudent = students.find((s) => s.id === studentId) || form;
     try {
+      let targetId = workingId;
+      let targetHasAccount = Boolean((students.find((s) => s.id === targetId) || form)?.hasPortalAccount);
+      let targetUsername = portalUsername;
+      let targetEmail = email;
+
+      // Save student first whenever triggered from the modal so temp credentials bind to a persisted Firestore doc
+      if (options?.saveModalFirst || !targetId) {
+        const saved = await persistStudentRecord();
+        if (!saved?.id) {
+          setIssuingResetId(null);
+          return;
+        }
+        targetId = saved.id;
+        targetHasAccount = Boolean(saved.hasPortalAccount ?? form.hasPortalAccount);
+        targetUsername = saved.portalUsername || form.portalUsername || targetUsername;
+        targetEmail = saved.email || saved.authEmail || form.email || targetEmail;
+      }
+
       const res = await fetch("/api/admin/portal-credentials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: targetStudent?.hasPortalAccount ? "reset" : "admit",
+          action: targetHasAccount ? "reset" : "admit",
           role: "student",
-          recordId: studentId,
-          portalUsername,
-          portalEmail: email,
+          recordId: targetId,
+          portalUsername: targetUsername,
+          portalEmail: targetEmail,
           linkSiblingStudentId: existingParentId || undefined,
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to generate temporary password.");
+
+      // Sync modal and profile state immediately so subsequent Save Student never reverts portalUsername or Auth metadata
+      setForm((prev) => ({
+        ...prev,
+        id: targetId,
+        portalUsername: json.portalUsername || prev.portalUsername || "",
+        authEmail: json.authEmail || prev.authEmail || "",
+        hasPortalAccount: true,
+        mustChangePassword: json.mustChangePassword ?? !json.linkedParentAccount,
+        sessionVersion: json.sessionVersion ?? prev.sessionVersion,
+      }));
+      setProfileView((prev) =>
+        prev && prev.id === targetId
+          ? {
+              ...prev,
+              portalUsername: json.portalUsername || prev.portalUsername,
+              authEmail: json.authEmail || prev.authEmail,
+              hasPortalAccount: true,
+              mustChangePassword: json.mustChangePassword ?? !json.linkedParentAccount,
+              sessionVersion: json.sessionVersion ?? prev.sessionVersion,
+            }
+          : prev
+      );
+
       if (json.tempPassword) {
         setGeneratedTempCreds({
           tempPassword: json.tempPassword,
           expiresAt: json.expiresAt || "",
           whatsappUrl: json.whatsappUrl || "",
-          portalUsername: json.portalUsername || portalUsername || "",
+          portalUsername: json.portalUsername || targetUsername || "",
         });
       }
       showToast("success", json.message || "One-time temporary password generated.");
@@ -226,7 +318,7 @@ export default function AdminStudentsPage() {
     const newCert: NonNullable<StudentRecord["certificates"]>[number] = {
       id: certId,
       courseName: st.selectedCourse,
-      issuedAt: new Date().toISOString().slice(0, 10),
+      issuedAt: getDateIsoInTimeZone(new Date(), academyTz),
       referenceId: certId,
       status: "active",
     };
@@ -269,33 +361,13 @@ export default function AdminStudentsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.fullName || !form.whatsappNumber) {
-      showToast("error", "Student name and WhatsApp number are required.");
-      return;
-    }
-
-    const weekdays = (form.weekdays && form.weekdays.length > 0 ? form.weekdays : ["Mon", "Wed", "Fri"]);
-    const startTime = form.startTime || "17:00";
-    const durationMinutes = Number(form.durationMinutes || 30);
-    const syncedPayload = {
-      ...form,
-      weekdays,
-      startTime,
-      durationMinutes,
-      classDays: weekdays.join(", "),
-      classTime: format24hTo12h(startTime),
-      classDuration: `${durationMinutes} mins`,
-    };
-
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/resource/students", {
-        method: isNew ? "POST" : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(syncedPayload),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
+      const saved = await persistStudentRecord();
+      if (!saved) {
+        setSaving(false);
+        return;
+      }
       showToast("success", `Student "${form.fullName}" saved.`);
       setModalOpen(false);
       await loadData();
@@ -379,7 +451,9 @@ export default function AdminStudentsPage() {
           <button
             onClick={() => {
               setIsNew(true);
-              setForm({ ...EMPTY_STUDENT, enrollmentDate: new Date().toISOString().slice(0, 10) });
+              setGeneratedTempCreds(null);
+              setLinkParentStudentId("");
+              setForm({ ...EMPTY_STUDENT, enrollmentDate: getDateIsoInTimeZone(new Date(), academyTz) });
               setModalOpen(true);
             }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-bold"
@@ -1057,32 +1131,33 @@ export default function AdminStudentsPage() {
                       Parent / Student Portal Access (WhatsApp One-Time Temp Password)
                     </span>
                   </div>
-                  {!isNew && form.id && (
-                    <button
-                      type="button"
-                      disabled={issuingResetId === form.id}
-                      onClick={() =>
-                        issueStudentPasswordReset(
-                          form.id!,
-                          form.portalUsername,
-                          form.email || form.authEmail,
-                          linkParentStudentId || undefined
-                        )
-                      }
-                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-brand-deep hover:bg-brand-emerald text-white flex items-center gap-1 disabled:opacity-50"
-                    >
-                      <Key className="w-3 h-3 text-brand-gold" />
-                      <span>
-                        {issuingResetId === form.id
-                          ? "Generating..."
-                          : form.hasPortalAccount
-                          ? "Reset Password (1-Time Temp)"
-                          : linkParentStudentId
-                          ? "Link to Existing Parent Login"
-                          : "Generate 1-Time Admission Password"}
-                      </span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={issuingResetId !== null}
+                    onClick={() =>
+                      issueStudentPasswordReset(
+                        form.id,
+                        form.portalUsername,
+                        form.email || form.authEmail,
+                        linkParentStudentId || undefined,
+                        { saveModalFirst: true }
+                      )
+                    }
+                    className="text-[11px] font-bold px-3 py-1 rounded-lg bg-brand-deep hover:bg-brand-emerald text-white flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <Key className="w-3 h-3 text-brand-gold" />
+                    <span>
+                      {issuingResetId !== null
+                        ? "Saving & Generating..."
+                        : form.hasPortalAccount
+                        ? "Save & Reset 1-Time Password"
+                        : linkParentStudentId
+                        ? "Save & Link to Parent Login"
+                        : isNew || !form.id
+                        ? "Save Student & Issue 1-Time Password"
+                        : "Save & Generate 1-Time Admission Password"}
+                    </span>
+                  </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>

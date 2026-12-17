@@ -12,10 +12,12 @@ export default function UnifiedPortalHubPage() {
   const academyName = (settings?.academyName || "Online Quran Academy").trim();
   const [launchingDemo, setLaunchingDemo] = useState<"student" | "teacher" | null>(null);
   const [demoError, setDemoError] = useState("");
+  const [confirmOverwrite, setConfirmOverwrite] = useState<{ role: "student" | "teacher"; message: string } | null>(null);
 
   const launchDemo = async (role: "student" | "teacher", overwriteConfirmed = false) => {
     setLaunchingDemo(role);
     setDemoError("");
+    setConfirmOverwrite(null);
     try {
       const res = await fetch("/api/portal/demo-login", {
         method: "POST",
@@ -24,9 +26,10 @@ export default function UnifiedPortalHubPage() {
       });
       const json = await res.json();
       if (res.status === 409 && json.requiresConfirmation) {
-        if (window.confirm(`${json.error} Replace your current portal session with the Demo session?`)) {
-          return launchDemo(role, true);
-        }
+        setConfirmOverwrite({
+          role,
+          message: `${json.error} Replace your current portal session with the Demo session?`,
+        });
         setLaunchingDemo(null);
         return;
       }
@@ -71,6 +74,27 @@ export default function UnifiedPortalHubPage() {
         {demoError && (
           <div className="p-2.5 rounded-xl bg-rose-950/80 border border-rose-500 text-xs text-rose-100">
             {demoError}
+          </div>
+        )}
+        {confirmOverwrite && (
+          <div className="p-3 rounded-xl bg-amber-950/90 border border-amber-400 text-xs text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span>{confirmOverwrite.message}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmOverwrite(null)}
+                className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-bold"
+              >
+                Keep Current Session
+              </button>
+              <button
+                type="button"
+                onClick={() => launchDemo(confirmOverwrite.role, true)}
+                className="px-3 py-1 rounded-lg bg-brand-gold text-brand-deep font-bold"
+              >
+                Switch to Demo
+              </button>
+            </div>
           </div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

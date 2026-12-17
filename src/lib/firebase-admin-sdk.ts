@@ -152,6 +152,49 @@ export async function adminCreateAuthUser(
   }
 }
 
+export async function adminDeleteAuthUser(
+  uid: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanUid = (uid || "").trim();
+  if (!cleanUid) {
+    return { success: false, error: "UID is required." };
+  }
+  const token = await getAdminAccessToken();
+  const cfg = getFirebaseConfig();
+  if (!token || !cfg?.projectId) {
+    return {
+      success: false,
+      error: "Service account credentials not configured for Auth deletion.",
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${cfg.projectId}/accounts:delete`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ localId: cleanUid }),
+      }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = json?.error?.message || "Failed to delete Firebase Auth user";
+      // Treat USER_NOT_FOUND as already cleaned up cleanly
+      if (msg.includes("USER_NOT_FOUND")) {
+        return { success: true };
+      }
+      return { success: false, error: msg };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Error deleting Auth user" };
+  }
+}
+
 export async function adminSetCustomClaims(
   uid: string,
   claims: Record<string, unknown>

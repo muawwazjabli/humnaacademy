@@ -1386,6 +1386,57 @@ export default function AdminWebsiteSettingsPage() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50">
+                <div>
+                  <label className="font-semibold block mb-1">Academy Operating Timezone</label>
+                  <select
+                    value={settings.academyTimezone || "Asia/Karachi"}
+                    onChange={(e) => setSettings({ ...settings, academyTimezone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  >
+                    <option value="Asia/Karachi">Pakistan Standard Time (Asia/Karachi - PKT)</option>
+                    <option value="Europe/London">United Kingdom (Europe/London)</option>
+                    <option value="America/New_York">US/Canada Eastern (America/New_York)</option>
+                    <option value="Asia/Riyadh">Saudi Arabia (Asia/Riyadh)</option>
+                    <option value="Asia/Dubai">UAE (Asia/Dubai)</option>
+                    <option value="UTC">UTC</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">2-Sibling Family Discount (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={80}
+                    value={settings.siblingDiscount2Pct ?? 10}
+                    onChange={(e) => setSettings({ ...settings, siblingDiscount2Pct: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">3+ Siblings Discount (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={80}
+                    value={settings.siblingDiscount3PlusPct ?? 15}
+                    onChange={(e) => setSettings({ ...settings, siblingDiscount3PlusPct: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 bg-white dark:bg-[#081d16]"
+                  />
+                </div>
+                <label className="sm:col-span-3 flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-emerald-100 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.showSampleProfiles)}
+                    onChange={(e) => setSettings({ ...settings, showSampleProfiles: e.target.checked })}
+                    className="w-4 h-4 accent-brand-emerald rounded"
+                  />
+                  <span>
+                    Show sample teacher &amp; testimonial profiles publicly (leave OFF for live production academies; only non-sample verified profiles appear publicly when OFF)
+                  </span>
+                </label>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <ImageUploader
                   value={settings.logoUrl}

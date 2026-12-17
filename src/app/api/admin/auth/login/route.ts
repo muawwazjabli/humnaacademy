@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     if (!authResult.success || !authResult.uid || !authResult.idToken) {
       return NextResponse.json(
         { error: authResult.error || "Invalid email or password." },
-        { status: 401 }
+        { status: authResult.isConfigError ? 500 : 401 }
       );
     }
 

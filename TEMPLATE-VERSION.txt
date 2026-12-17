@@ -1,6 +1,11 @@
-TEMPLATE_VERSION=v1.3.0-template
+TEMPLATE_VERSION=v1.3.1-template
 RELEASE_DATE=2026-12-17
 FRAMEWORK=Next.js 14 + Firebase (Spark Free Tier Compatible) + Vercel (Hobby Free Tier Compatible)
+
+CHANGELOG (v1.3.1-template):
+- Server Auth API Key Separation (F1/B14): Server authentication (`signInWithFirebasePassword`, `refreshFirebaseIdToken`, `verifyIdTokenWithFirebase`) strictly reads `FIREBASE_API_KEY` (never browser `NEXT_PUBLIC_FIREBASE_API_KEY`), fails closed/loudly when missing, and is flagged cleanly in Setup Checklist.
+- Student Onboarding & Temp Password Ordering (F2/B15a): Student record persists before issuing temp password, modal/profile state syncs in real time, and Save Student never invalidates an issued temp password or active session. Deleting a student or teacher also cleans up orphaned Firebase Auth accounts (preserving shared parent logins while siblings remain).
+- Academy & Portal Operations Hardening (F3-F12): Replaced all native `confirm()` dialogs with accessible ConfirmModal/inline actions; aligned all admin/receipt/invoice/fee/Today Desk dates to Academy Timezone (`Asia/Karachi` / configurable); added Receipt # & Remaining Balance display; fixed full password policy hint & server/client symbol check; completed student reschedule & teacher-change request workflow into Today's Desk & Schedule; fixed `website` honeypot field alignment; removed stale Supabase guide; gated sample teachers/testimonials behind `showSampleProfiles` (OFF by default); published starter Markdown blog post with table + image & aligned dynamic sitemap; ensured HeroSlider handles 10+ slides; unified settings-driven sibling discount auto-apply (`10%` 2nd child / `15%` 3+ siblings).
 
 CHANGELOG (v1.3.0-template):
 - White-label template hardening: removed hardcoded academy name, WhatsApp number, domain, and commercial claims fallbacks; all public identity, social links (Facebook, Instagram, YouTube, TikTok, X, LinkedIn), commercial badges, and policy pages driven from Admin Content & Settings.

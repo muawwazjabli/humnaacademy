@@ -18,10 +18,11 @@ function isStrongPassword(pw: string): { valid: boolean; reason?: string } {
   if (pw.length < 12) {
     return { valid: false, reason: "New password must be at least 12 characters long." };
   }
-  if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw)) {
+  if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) {
     return {
       valid: false,
-      reason: "New password must include uppercase, lowercase, and at least one number.",
+      reason:
+        "New password must include uppercase, lowercase, a number, and a special symbol (e.g. !@#$%).",
     };
   }
   return { valid: true };
@@ -83,7 +84,14 @@ export async function POST(req: NextRequest) {
 
       const verify = await signInWithFirebasePassword(authEmail, String(currentPassword));
       if (!verify.success) {
-        return NextResponse.json({ error: "Current password is incorrect." }, { status: 401 });
+        return NextResponse.json(
+          {
+            error: verify.isConfigError
+              ? verify.error || "Server authentication key is misconfigured."
+              : "Current password is incorrect.",
+          },
+          { status: verify.isConfigError ? 500 : 401 }
+        );
       }
 
       const updated = await adminUpdateAuthPassword(auth.student.authUid, String(newPassword));
@@ -171,7 +179,14 @@ export async function POST(req: NextRequest) {
 
       const verify = await signInWithFirebasePassword(authEmail, String(currentPassword));
       if (!verify.success) {
-        return NextResponse.json({ error: "Current password is incorrect." }, { status: 401 });
+        return NextResponse.json(
+          {
+            error: verify.isConfigError
+              ? verify.error || "Server authentication key is misconfigured."
+              : "Current password is incorrect.",
+          },
+          { status: verify.isConfigError ? 500 : 401 }
+        );
       }
 
       const updated = await adminUpdateAuthPassword(auth.teacher.authUid, String(newPassword));

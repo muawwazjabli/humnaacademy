@@ -96,7 +96,14 @@ export async function POST(req: NextRequest) {
 
     const authRes = await signInWithFirebasePassword(loginEmail, cleanPassword);
     if (!authRes.success) {
-      return NextResponse.json({ error: "Invalid teacher credentials." }, { status: 401 });
+      return NextResponse.json(
+        {
+          error: authRes.isConfigError
+            ? authRes.error || "Server authentication key is misconfigured."
+            : "Invalid teacher credentials.",
+        },
+        { status: authRes.isConfigError ? 500 : 401 }
+      );
     }
 
     const sessionToken = encryptPortalSession({

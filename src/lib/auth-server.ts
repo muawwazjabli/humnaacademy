@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
-import { getFirebaseConfig } from "./firebase";
+import { getServerFirebaseConfig } from "./firebase";
 import { getDocument, setDocument, updateDocument } from "./firebase-rest";
 import { getAdminAccessToken } from "./firebase-admin-sdk";
 import { AdminRole, AdminUser } from "@/types";
@@ -62,11 +62,17 @@ export async function signInWithFirebasePassword(
   idToken?: string;
   refreshToken?: string;
   expiresIn?: number;
+  isConfigError?: boolean;
   error?: string;
 }> {
-  const cfg = getFirebaseConfig();
+  const cfg = getServerFirebaseConfig();
   if (!cfg?.apiKey) {
-    return { success: false, error: "Firebase API key is not configured." };
+    console.error("[AUTH SERVER ERROR] signInWithFirebasePassword aborted: FIREBASE_API_KEY is missing.");
+    return {
+      success: false,
+      isConfigError: true,
+      error: "Server Firebase API key (FIREBASE_API_KEY) is not configured on the server. Check Admin Setup Checklist / Vercel env.",
+    };
   }
 
   try {
@@ -113,8 +119,13 @@ async function refreshFirebaseIdToken(refreshToken: string): Promise<{
   refreshToken: string;
   expiresIn: number;
 } | null> {
-  const cfg = getFirebaseConfig();
-  if (!cfg?.apiKey || !refreshToken) return null;
+  const cfg = getServerFirebaseConfig();
+  if (!cfg?.apiKey || !refreshToken) {
+    if (!cfg?.apiKey) {
+      console.error("[AUTH SERVER ERROR] refreshFirebaseIdToken aborted: FIREBASE_API_KEY is missing.");
+    }
+    return null;
+  }
 
   try {
     const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${cfg.apiKey}`, {
@@ -139,8 +150,13 @@ async function refreshFirebaseIdToken(refreshToken: string): Promise<{
 }
 
 async function verifyIdTokenWithFirebase(idToken: string): Promise<{ uid: string; email: string } | null> {
-  const cfg = getFirebaseConfig();
-  if (!cfg?.apiKey || !idToken) return null;
+  const cfg = getServerFirebaseConfig();
+  if (!cfg?.apiKey || !idToken) {
+    if (!cfg?.apiKey) {
+      console.error("[AUTH SERVER ERROR] verifyIdTokenWithFirebase aborted: FIREBASE_API_KEY is missing.");
+    }
+    return null;
+  }
 
   try {
     const res = await fetch(

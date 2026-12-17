@@ -278,50 +278,32 @@ export default function AdminPortalFoundationPage() {
         </div>
       )}
 
-      {/* Section 4: Backend & Supabase Configuration Guide */}
+      {/* Section 4: Firebase Architecture & Admin Console */}
       {activeSection === "settings" && (
-        <div className="bg-white rounded-3xl p-8 border border-gray-200 shadow-sm space-y-6 animate-fadeIn">
+        <div className="bg-white rounded-3xl p-8 border border-gray-200 shadow-sm space-y-5 animate-fadeIn">
           <div className="space-y-1">
             <h2 className="font-serif font-bold text-2xl text-gray-900 flex items-center gap-2">
               <Database className="w-6 h-6 text-brand-emerald" />
-              <span>Production Database Connection (Supabase)</span>
+              <span>Firebase &amp; Live Admin Operations</span>
             </h2>
             <p className="text-xs text-gray-500">
-              Follow these instructions to connect your live Supabase database for persistent bookings and authentication.
+              This portal preview runs over Cloud Firestore and Firebase Auth. Use the full Administrator Console and Template Setup Checklist to manage live students, teachers, fees, and environment configuration.
             </p>
           </div>
 
-          <div className="bg-gray-900 text-gray-100 p-5 rounded-2xl font-mono text-xs space-y-2 overflow-x-auto">
-            <p className="text-gray-400">// 1. Add your credentials to .env.local</p>
-            <p className="text-emerald-400">NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co</p>
-            <p className="text-emerald-400">NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsIn...</p>
-            <p className="text-emerald-400">SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsIn...</p>
-          </div>
-
-          <div className="space-y-2 text-xs text-gray-700">
-            <h4 className="font-bold text-gray-900 text-sm">Required SQL Table Schema:</h4>
-            <pre className="p-4 bg-gray-50 rounded-xl border border-gray-200 text-gray-800 font-mono text-xs overflow-x-auto">
-{`create table trial_requests (
-  id uuid primary key default gen_random_uuid(),
-  reference_id text not null,
-  full_name text not null,
-  age_group text not null,
-  parent_name text,
-  email text,
-  whatsapp_number text not null,
-  country text,
-  preferred_course text not null,
-  reading_level text,
-  preferred_teacher text,
-  preferred_language text,
-  preferred_days text[],
-  preferred_time text,
-  time_zone text not null,
-  additional_message text,
-  status text default 'pending',
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);`}
-            </pre>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/admin/login"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white text-xs font-bold shadow-sm"
+            >
+              Open Live Admin Login
+            </Link>
+            <Link
+              href="/admin/setup-checklist"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-bold"
+            >
+              Open Template Setup Checklist
+            </Link>
           </div>
         </div>
       )}

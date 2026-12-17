@@ -13,9 +13,11 @@ import {
   getDocument,
   listCollection,
   listCollectionPage,
+  queryCollectionByField,
   setDocument,
   updateDocument,
 } from "@/lib/firebase-rest";
+import { adminDeleteAuthUser } from "@/lib/firebase-admin-sdk";
 import { stripSecrets, splitTeacherRecord } from "@/lib/portal-auth";
 import { syncPublicCounters } from "@/lib/public-data";
 import { verifySameOrigin } from "@/lib/csrf";
@@ -610,12 +612,39 @@ export async function DELETE(
     return NextResponse.json({ error: "Record ID is required for deletion." }, { status: 400 });
   }
 
+  // Capture Firebase Auth UID before deleting student or teacher so orphaned Auth users are also deleted
+  let orphanAuthUidToDelete = "";
+  if (params.module === "students") {
+    const existingStudent = await getDocument<{ authUid?: string }>("students", id, auth.authToken);
+    orphanAuthUidToDelete = (existingStudent.doc?.data?.authUid || "").trim();
+  } else if (params.module === "teachers") {
+    const existingPriv = await getDocument<{ authUid?: string }>("teacherPrivate", id, auth.authToken);
+    orphanAuthUidToDelete = (existingPriv.doc?.data?.authUid || "").trim();
+  }
+
   const result = await deleteDocument(cfg.collection, id, auth.authToken);
   if (!result.success) {
     return NextResponse.json({ error: result.error || "Failed to delete record" }, { status: 500 });
   }
   if (params.module === "teachers") {
     await deleteDocument("teacherPrivate", id, auth.authToken);
+  }
+  if (orphanAuthUidToDelete) {
+    if (params.module === "students") {
+      // Only delete Firebase Auth user if no sibling students still share this parent authUid
+      const remainingSiblings = await queryCollectionByField<{ id?: string }>(
+        "students",
+        "authUid",
+        orphanAuthUidToDelete,
+        auth.authToken,
+        10
+      );
+      if (remainingSiblings.docs.length === 0) {
+        await adminDeleteAuthUser(orphanAuthUidToDelete).catch(() => {});
+      }
+    } else {
+      await adminDeleteAuthUser(orphanAuthUidToDelete).catch(() => {});
+    }
   }
 
   await logAdminActivity(

@@ -4,12 +4,13 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { Plus, Edit3, Trash2, Eye, EyeOff, X, Loader2, ShieldAlert, Key, Copy, Check, Users, Send, ExternalLink, ShieldCheck, Calendar, DollarSign, MessageCircle } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { PaginationBar } from "@/components/PaginationBar";
 import { Course, StudentRecord, TeacherAttendanceRecord, TeacherAvailabilitySlot, TeacherProfile, TeacherSalaryRecord } from "@/types";
-import { COMMON_TIMEZONES, PAYMENT_METHODS } from "@/lib/constants";
-import { WEEKDAY_KEYS, format24hTo12h, getHalfHourTimeOptions } from "@/lib/schedule-utils";
+import { COMMON_TIMEZONES, DEFAULT_ACADEMY_TIMEZONE, PAYMENT_METHODS } from "@/lib/constants";
+import { WEEKDAY_KEYS, format24hTo12h, getDateIsoInTimeZone, getHalfHourTimeOptions, getMonthIsoInTimeZone } from "@/lib/schedule-utils";
 
 const TIME_SLOTS = getHalfHourTimeOptions();
 
@@ -47,6 +48,8 @@ const EMPTY_TEACHER: Partial<TeacherProfile> = {
 
 export default function AdminTeachersPage() {
   const { showToast, globalSearch } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -59,7 +62,7 @@ export default function AdminTeachersPage() {
 
   const [attForm, setAttForm] = useState({
     teacherId: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDateIsoInTimeZone(new Date(), academyTz),
     classesScheduled: 4,
     classesTaught: 4,
     cancelledClasses: 0,
@@ -69,7 +72,7 @@ export default function AdminTeachersPage() {
 
   const [salForm, setSalForm] = useState({
     teacherId: "",
-    month: new Date().toISOString().slice(0, 7),
+    month: getMonthIsoInTimeZone(new Date(), academyTz),
     baseAmount: 40000,
     bonusAmount: 0,
     deductions: 0,
@@ -112,6 +115,18 @@ export default function AdminTeachersPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to generate temporary password.");
+      setForm((prev) =>
+        prev.id === teacherId
+          ? {
+              ...prev,
+              portalUsername: json.portalUsername || prev.portalUsername,
+              authEmail: json.authEmail || prev.authEmail,
+              hasPortalAccount: true,
+              mustChangePassword: true,
+              sessionVersion: json.sessionVersion ?? prev.sessionVersion,
+            }
+          : prev
+      );
       if (json.tempPassword) {
         setGeneratedTempCreds({
           tempPassword: json.tempPassword,
@@ -224,7 +239,7 @@ export default function AdminTeachersPage() {
     await fetch("/api/admin/teacher-ops", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "salary", id, status: "paid", paidDate: new Date().toISOString().slice(0, 10) }),
+      body: JSON.stringify({ kind: "salary", id, status: "paid", paidDate: getDateIsoInTimeZone(new Date(), academyTz) }),
     });
     await loadData();
   };
@@ -248,8 +263,18 @@ export default function AdminTeachersPage() {
         slots.length > 0
           ? slots.map((s) => `${s.day} ${format24hTo12h(s.startTime)}-${format24hTo12h(s.endTime)}`).join(", ")
           : form.availability;
+      const safeTeacherForm = { ...form } as Record<string, any>;
+      delete safeTeacherForm.hasPortalAccount;
+      delete safeTeacherForm.mustChangePassword;
+      delete safeTeacherForm.tempPasswordExpiresAt;
+      delete safeTeacherForm.authUid;
+      delete safeTeacherForm.authEmail;
+      delete safeTeacherForm.sessionVersion;
+      if (form.hasPortalAccount && !String(form.portalUsername || "").trim()) {
+        delete safeTeacherForm.portalUsername;
+      }
       const payload = {
-        ...form,
+        ...safeTeacherForm,
         name: displayName,
         englishName: displayName,
         availability: summary,

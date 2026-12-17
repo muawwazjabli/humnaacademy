@@ -2,15 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { usePublicData } from "@/components/PublicDataContext";
 import { MakeupClassRecord, StudentRecord, TeacherProfile, LeaveRequestRecord } from "@/types";
 import {
   WEEKDAY_KEYS,
   detectTeacherScheduleClashes,
   extractStudentSchedule,
   format24hTo12h,
+  getDateIsoInTimeZone,
   getHalfHourTimeOptions,
 } from "@/lib/schedule-utils";
-import { COMMON_TIMEZONES } from "@/lib/constants";
+import { COMMON_TIMEZONES, DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
 import {
   CalendarDays,
   AlertTriangle,
@@ -22,6 +24,8 @@ import {
 } from "lucide-react";
 
 export default function AdminSchedulePage() {
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [makeups, setMakeups] = useState<MakeupClassRecord[]>([]);
@@ -33,10 +37,12 @@ export default function AdminSchedulePage() {
   const [makeupModalOpen, setMakeupModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [subChoiceByReq, setSubChoiceByReq] = useState<Record<string, string>>({});
+  const [rescheduleSlotByReq, setRescheduleSlotByReq] = useState<Record<string, string>>({});
+  const [teacherChoiceByReq, setTeacherChoiceByReq] = useState<Record<string, string>>({});
 
   const [mkForm, setMkForm] = useState({
     studentId: "",
-    originalDate: new Date().toISOString().slice(0, 10),
+    originalDate: getDateIsoInTimeZone(new Date(), academyTz),
     cancelledBy: "student" as "student" | "teacher" | "admin",
     reason: "",
     makeupDate: "",
@@ -120,10 +126,12 @@ export default function AdminSchedulePage() {
   };
 
   const handleApproveLeaveWithMakeup = async (reqItem: LeaveRequestRecord, grantMakeup: boolean) => {
+    const newStartTime = reqItem.type === "reschedule" ? rescheduleSlotByReq[reqItem.id] || undefined : undefined;
+    const newTeacherId = reqItem.type === "teacher_change" ? teacherChoiceByReq[reqItem.id] || undefined : undefined;
     await fetch("/api/portal/leave-requests", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: reqItem.id, status: "approved", grantMakeup }),
+      body: JSON.stringify({ id: reqItem.id, status: "approved", grantMakeup, newStartTime, newTeacherId }),
     });
     await loadAll();
   };
@@ -332,9 +340,40 @@ export default function AdminSchedulePage() {
                       <p className="font-bold text-gray-900 dark:text-white">
                         {reqItem.studentName || reqItem.teacherName} • {reqItem.type.toUpperCase()} ({reqItem.date})
                       </p>
+                      {reqItem.preferredNewTime && (
+                        <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                          Requested New Time: {reqItem.preferredNewTime}
+                        </p>
+                      )}
                       <p className="text-gray-600 dark:text-emerald-200/80">{reqItem.reason}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {reqItem.type === "reschedule" && (
+                        <select
+                          aria-label={`Select new class slot for ${reqItem.studentName}`}
+                          value={rescheduleSlotByReq[reqItem.id] || ""}
+                          onChange={(e) => setRescheduleSlotByReq({ ...rescheduleSlotByReq, [reqItem.id]: e.target.value })}
+                          className="px-2 py-1.5 rounded-lg border border-amber-300 bg-white dark:bg-[#081d16] text-[11px] font-semibold"
+                        >
+                          <option value="">-- New Class Slot --</option>
+                          {timeOptions.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      )}
+                      {reqItem.type === "teacher_change" && (
+                        <select
+                          aria-label={`Assign new teacher for ${reqItem.studentName}`}
+                          value={teacherChoiceByReq[reqItem.id] || ""}
+                          onChange={(e) => setTeacherChoiceByReq({ ...teacherChoiceByReq, [reqItem.id]: e.target.value })}
+                          className="px-2 py-1.5 rounded-lg border border-amber-300 bg-white dark:bg-[#081d16] text-[11px] font-semibold"
+                        >
+                          <option value="">-- Assign Teacher --</option>
+                          {teachers.filter((t) => !t.isDemo && !t.isPlaceholder && (t.status === "published" || t.published)).map((t) => (
+                            <option key={t.id} value={t.id}>{t.name}</option>
+                          ))}
+                        </select>
+                      )}
                       {subs.length > 0 && (
                         <div className="flex items-center gap-1.5">
                           <select

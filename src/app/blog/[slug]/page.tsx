@@ -10,7 +10,12 @@ export const dynamic = "force-dynamic";
 
 async function findBlog(slug: string) {
   const bundle = await fetchPublicSiteBundle();
-  const post = bundle.blogs.find((p) => p.slug === slug) || null;
+  let normalized = slug;
+  try {
+    normalized = decodeURIComponent(slug);
+  } catch {}
+  const target = normalized.trim().toLowerCase();
+  const post = bundle.blogs.find((p) => String(p.slug || "").trim().toLowerCase() === target) || null;
   return { post, allBlogs: bundle.blogs, settings: bundle.settings };
 }
 

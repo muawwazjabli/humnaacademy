@@ -93,6 +93,8 @@ export default function StudentPortalPage() {
     reason: "",
   });
   const [submittingLeave, setSubmittingLeave] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
+  const [leaveFeedback, setLeaveFeedback] = useState("");
 
   // Fees
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
@@ -273,8 +275,10 @@ export default function StudentPortalPage() {
 
   const handleSubmitLeave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isAdminPreview) {
-      alert("Read-only Admin Preview cannot submit absence or leave requests.");
+    setLeaveError("");
+    setLeaveFeedback("");
+    if (isDemoSession || isAdminPreview) {
+      setLeaveError("Demo and read-only preview sessions cannot submit leave or reschedule requests.");
       return;
     }
     setSubmittingLeave(true);
@@ -282,20 +286,34 @@ export default function StudentPortalPage() {
       const res = await fetch("/api/portal/leave-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(leaveForm),
+        body: JSON.stringify({
+          ...leaveForm,
+          studentId: student?.id,
+        }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to submit");
-      setLeaveRequests((prev) => [data.request, ...prev]);
+      if (!res.ok) throw new Error(data.error || "Failed to submit request.");
+      if (data.request) {
+        setLeaveRequests((prev) => [data.request, ...prev]);
+      }
       setLeaveModalOpen(false);
+      setLeaveFeedback(
+        leaveForm.type === "reschedule"
+          ? `Reschedule request submitted for ${leaveForm.date}. Academy admin will review and assign your new slot.`
+          : leaveForm.type === "teacher_change"
+          ? "Teacher change request submitted cleanly for academy review."
+          : `Request submitted for ${leaveForm.date}.`
+      );
       setLeaveForm({
-        type: "leave",
-        date: new Date().toISOString().slice(0, 10),
+        type: "absence",
+        date: student?.timeZone
+          ? new Intl.DateTimeFormat("en-CA", { timeZone: student.timeZone }).format(new Date())
+          : new Date().toISOString().slice(0, 10),
         preferredNewTime: "",
         reason: "",
       });
     } catch (err: any) {
-      alert(err.message);
+      setLeaveError(err?.message || "Could not submit your request. Please try again.");
     } finally {
       setSubmittingLeave(false);
     }
@@ -654,7 +672,10 @@ export default function StudentPortalPage() {
               ) : !isDemoSession && !isAdminPreview ? (
                 <button
                   type="button"
-                  onClick={() => setLeaveModalOpen(true)}
+                  onClick={() => {
+                    setLeaveError("");
+                    setLeaveModalOpen(true);
+                  }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs shrink-0"
                 >
                   <Calendar className="w-4 h-4" />
@@ -879,6 +900,11 @@ export default function StudentPortalPage() {
             </div>
 
             {/* Leave Requests Status */}
+            {leaveFeedback && leaveRequests.length === 0 && (
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 font-semibold">
+                {leaveFeedback}
+              </div>
+            )}
             {leaveRequests.length > 0 && (
               <div className="p-6 rounded-3xl bg-white dark:bg-[#0b231b] border border-gray-200 dark:border-emerald-800 shadow-sm space-y-3">
                 <h3 className="font-serif text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -886,16 +912,27 @@ export default function StudentPortalPage() {
                   <span>My Leave & Reschedule Requests (درخواستیں)</span>
                 </h3>
                 <div className="space-y-2 text-xs">
+                  {leaveFeedback && (
+                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-semibold">
+                      {leaveFeedback}
+                    </div>
+                  )}
                   {leaveRequests.map((req) => (
                     <div
                       key={req.id}
-                      className="p-3 rounded-xl bg-gray-50 dark:bg-[#081d16] flex items-center justify-between border border-gray-100 dark:border-emerald-950"
+                      className="p-3 rounded-xl bg-gray-50 dark:bg-[#081d16] flex items-center justify-between gap-2 border border-gray-100 dark:border-emerald-950"
                     >
                       <div>
                         <span className="font-bold text-gray-900 dark:text-white capitalize">
-                          {req.type}: {req.date}
+                          {req.type.replace("_", " ")}: {req.date}
+                          {req.preferredNewTime ? ` (${req.preferredNewTime})` : ""}
                         </span>
                         <p className="text-gray-500">{req.reason}</p>
+                        {req.adminNotes && (
+                          <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                            Academy Response: {req.adminNotes}
+                          </p>
+                        )}
                       </div>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
@@ -1448,6 +1485,11 @@ export default function StudentPortalPage() {
             <h3 className="font-serif text-lg font-bold text-gray-900 dark:text-white">
               Request Leave / Reschedule (رخصت یا وقت تبدیلی)
             </h3>
+            {leaveError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 font-semibold">
+                {leaveError}
+              </div>
+            )}
             <form onSubmit={handleSubmitLeave} className="space-y-3">
               <div>
                 <label className="font-semibold block mb-1">درخواست کی قسم (Request Type)</label>

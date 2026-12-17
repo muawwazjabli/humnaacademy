@@ -3,7 +3,8 @@
 import React from "react";
 import { X, Printer, CheckCircle2, Award, Calendar, User, Wallet } from "lucide-react";
 import type { FeeRecord, MonthlyParentReport } from "@/types";
-import { resolveSiteUrl } from "@/lib/constants";
+import { DEFAULT_ACADEMY_TIMEZONE, resolveSiteUrl } from "@/lib/constants";
+import { getDateIsoInTimeZone } from "@/lib/schedule-utils";
 import { usePublicData } from "./PublicDataContext";
 
 function openPrintWindow(title: string, htmlBody: string) {
@@ -50,6 +51,7 @@ export function FeeReceiptModal({
   if (!fee) return null;
 
   const academyName = (settings?.academyName || "Online Quran Academy").trim();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const siteUrl = resolveSiteUrl(settings?.siteUrl);
   const gross = fee.grossAmount ?? Number(String(fee.amount || "0").replace(/[^0-9.]/g, ""));
   const net = fee.netAmount ?? Number(String(fee.amount || "0").replace(/[^0-9.]/g, ""));
@@ -59,6 +61,10 @@ export function FeeReceiptModal({
   const receiptNo =
     fee.receiptNumber ||
     `${isPaid ? "REC" : "INV"}-${fee.id.slice(-6).toUpperCase()}`;
+  const academyToday = getDateIsoInTimeZone(new Date(), academyTz);
+  const receiptDate =
+    fee.paymentDate ||
+    (fee.paidAt ? getDateIsoInTimeZone(new Date(fee.paidAt), academyTz) : academyToday);
 
   const handlePrint = () => {
     openPrintWindow(
@@ -71,7 +77,7 @@ export function FeeReceiptModal({
         </div>
         <div class="meta">
           <div><strong>${isPaid ? "Receipt" : "Invoice"} #:</strong> ${receiptNo}</div>
-          <div><strong>Date:</strong> ${fee.paymentDate || (fee.paidAt ? fee.paidAt.slice(0, 10) : new Date().toISOString().slice(0, 10))}</div>
+          <div><strong>Date (${academyTz}):</strong> ${receiptDate}</div>
         </div>
       </div>
       <table>
@@ -124,23 +130,35 @@ export function FeeReceiptModal({
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-gray-50 dark:bg-emerald-950/30">
+              <p className="text-gray-500">Invoice / Receipt #</p>
+              <p className="font-bold text-gray-900 dark:text-white mt-0.5">{receiptNo}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-gray-50 dark:bg-emerald-950/30">
               <p className="text-gray-500">Billing Month</p>
               <p className="font-bold text-gray-900 dark:text-white mt-0.5">{fee.month}</p>
             </div>
             <div className="p-3 rounded-xl bg-gray-50 dark:bg-emerald-950/30">
-              <p className="text-gray-500">Payment Date</p>
+              <p className="text-gray-500">Date ({academyTz})</p>
               <p className="font-bold text-gray-900 dark:text-white mt-0.5">
-                {fee.paymentDate || (fee.paidAt ? fee.paidAt.slice(0, 10) : "Pending")}
+                {receiptDate}
               </p>
             </div>
             <div className="p-3 rounded-xl bg-gray-50 dark:bg-emerald-950/30">
-              <p className="text-gray-500">Method</p>
-              <p className="font-bold text-gray-900 dark:text-white mt-0.5">{fee.paymentMethod || "Manual / Admin"}</p>
+              <p className="text-gray-500">Payment Method</p>
+              <p className="font-bold text-gray-900 dark:text-white mt-0.5">
+                {fee.paymentMethod || (isPaid ? "Recorded by Academy" : "Pending Payment")}
+              </p>
             </div>
             <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/40">
               <p className="text-emerald-700 dark:text-emerald-300">Net Total</p>
               <p className="font-bold text-emerald-900 dark:text-white text-base mt-0.5">
                 {fee.currency} {net}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-emerald-950/40">
+              <p className="text-gray-600 dark:text-emerald-300">Remaining Balance</p>
+              <p className="font-bold text-gray-900 dark:text-white text-base mt-0.5">
+                {fee.currency} {remainingBalance}
               </p>
             </div>
           </div>

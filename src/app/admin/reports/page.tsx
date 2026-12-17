@@ -2,20 +2,30 @@
 
 import React, { useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
+import { ConfirmModal } from "@/components/admin/ConfirmModal";
+import { DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
+import { getMonthIsoInTimeZone } from "@/lib/schedule-utils";
 import { MonthlyParentReport, StudentRecord } from "@/types";
 import { ParentReportPrintModal } from "@/components/ReceiptAndReportModals";
 import { FileBarChart, Printer, Loader2, Sparkles, Trash2, CheckCircle2, MessageCircle } from "lucide-react";
 
 export default function AdminParentReportsPage() {
+  const { showToast } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
   const [reports, setReports] = useState<MonthlyParentReport[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
 
   const [selectedStudentId, setSelectedStudentId] = useState("");
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(getMonthIsoInTimeZone(new Date(), academyTz));
   const [teacherComment, setTeacherComment] = useState("");
   const [previewReport, setPreviewReport] = useState<MonthlyParentReport | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MonthlyParentReport | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -63,10 +73,22 @@ export default function AdminParentReportsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this monthly parent report?")) return;
-    await fetch(`/api/portal/parent-reports?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await loadAll();
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/portal/parent-reports?id=${encodeURIComponent(deleteTarget.id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete report");
+      showToast("success", "Monthly report deleted.");
+      setDeleteTarget(null);
+      await loadAll();
+    } catch (err: any) {
+      showToast("error", err?.message || "Could not delete monthly report.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -207,7 +229,7 @@ export default function AdminParentReportsPage() {
                         })()}
                         <button
                           type="button"
-                          onClick={() => handleDelete(rep.id)}
+                          onClick={() => setDeleteTarget(rep)}
                           aria-label="Delete report"
                           title="Delete"
                           className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
@@ -225,6 +247,16 @@ export default function AdminParentReportsPage() {
       </div>
 
       <ParentReportPrintModal report={previewReport} onClose={() => setPreviewReport(null)} />
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        loading={deleting}
+        title="Delete Monthly Parent Report?"
+        message={`This will permanently remove ${deleteTarget?.studentName}'s ${deleteTarget?.month || ""} report.`}
+        confirmLabel="Delete Report"
+      />
     </AdminShell>
   );
 }

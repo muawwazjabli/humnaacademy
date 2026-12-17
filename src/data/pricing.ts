@@ -81,7 +81,8 @@ export const PRICING_PLANS: PricingPlan[] = [
 ];
 
 export const PRICING_POLICIES = {
-  familyDiscount: "Family & sibling discounts (e.g. 10% for 2nd and 3rd student) may be offered upon academy confirmation.",
+  familyDiscount:
+    "Family & sibling discounts (default 10% for 2 siblings and 15% for 3+ siblings enrolled in the same family) are configured in Academy Settings and auto-applied on family invoices.",
   paymentMethods: [
     "Bank Transfer (Pakistan / UK / US / International)",
     "Remitly, Wise, Western Union, RIA",

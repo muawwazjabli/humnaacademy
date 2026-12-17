@@ -97,7 +97,9 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
   if (!isFirebaseConfigured()) {
     return {
       courses: defaultPublishedCourses,
-      teachers: defaultPublishedTeachers,
+      teachers: defaultPublishedTeachers.filter(
+        (t) => Boolean(DEFAULT_WEBSITE_SETTINGS.showSampleProfiles) || (!t.isSample && !t.isPlaceholder)
+      ),
       pricingPlans: defaultPublishedPricing,
       blogs: defaultPublishedBlogs,
       faqs: defaultPublishedFaqs,
@@ -146,16 +148,48 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
       getDocument<WebsiteSettingsData>("settings", "general", token),
     ]);
 
+    const rawSettings = settingsRes.doc?.data;
+    const rawSocial = (rawSettings?.social || {}) as Partial<WebsiteSettingsData["social"]>;
+    const mergedSocial = {
+      facebook: cleanSocialField(rawSocial.facebook ?? DEFAULT_WEBSITE_SETTINGS.social.facebook),
+      instagram: cleanSocialField(rawSocial.instagram ?? DEFAULT_WEBSITE_SETTINGS.social.instagram),
+      youtube: cleanSocialField(rawSocial.youtube ?? DEFAULT_WEBSITE_SETTINGS.social.youtube),
+      tiktok: cleanSocialField(rawSocial.tiktok ?? DEFAULT_WEBSITE_SETTINGS.social.tiktok),
+      x: cleanSocialField(rawSocial.x ?? DEFAULT_WEBSITE_SETTINGS.social.x),
+      linkedin: cleanSocialField(rawSocial.linkedin ?? DEFAULT_WEBSITE_SETTINGS.social.linkedin),
+    };
+
+    const settings: WebsiteSettingsData = rawSettings
+      ? stripPublicAuditFields({
+          ...DEFAULT_WEBSITE_SETTINGS,
+          ...rawSettings,
+          siteUrl:
+            !rawSettings.siteUrl || rawSettings.siteUrl.includes("humnaacademy.com")
+              ? DEFAULT_WEBSITE_SETTINGS.siteUrl
+              : rawSettings.siteUrl.trim().replace(/\/+$/, ""),
+          social: mergedSocial,
+        })
+      : DEFAULT_WEBSITE_SETTINGS;
+
+    const showSampleProfiles = Boolean(settings.showSampleProfiles);
+
     const rawCourses = coursesRes.docs.map((d) => stripPublicAuditFields(d.data));
     const courses =
       rawCourses.length > 0
         ? sortByOrder(rawCourses.filter((c) => isPublishedPublic(c)))
         : defaultPublishedCourses;
 
-    // Draft teachers must NEVER appear on public pages; strip private teacher fields & gated photos
+    // Draft teachers must NEVER appear on public pages; hide sample profiles unless explicitly enabled
     const rawTeachers = teachersRes.docs.map((d) => stripPublicAuditFields(sanitizePublicTeacher({ ...d.data, id: d.id })));
-    const publishedTeachers = sortByOrder(rawTeachers.filter((t) => isPublishedPublic(t)));
-    const teachers = rawTeachers.length > 0 ? publishedTeachers : defaultPublishedTeachers;
+    const publishedTeachers = sortByOrder(
+      rawTeachers.filter(
+        (t) => isPublishedPublic(t) && (showSampleProfiles || (!t.isSample && !t.isPlaceholder))
+      )
+    );
+    const teachers =
+      rawTeachers.length > 0
+        ? publishedTeachers
+        : defaultPublishedTeachers.filter((t) => showSampleProfiles || (!t.isSample && !t.isPlaceholder));
 
     const rawPricing = pricingRes.docs.map((d) => stripPublicAuditFields(d.data));
     const pricingPlans =
@@ -164,10 +198,14 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         : defaultPublishedPricing;
 
     const rawBlogs = blogsRes.docs.map((d) => stripPublicAuditFields(d.data));
-    const blogs =
+    const blogs = (
       rawBlogs.length > 0
         ? rawBlogs.filter((b) => isPublishedPublic(b))
-        : defaultPublishedBlogs;
+        : defaultPublishedBlogs
+    ).map((b) => ({
+      ...b,
+      slug: String(b.slug || "").trim(),
+    }));
 
     const rawFaqs = faqsRes.docs.map((d) => stripPublicAuditFields(d.data));
     const faqs =
@@ -177,7 +215,7 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
 
     const testimonials = testimonialsRes.docs
       .map((d) => stripPublicAuditFields(d.data))
-      .filter((t) => isPublishedPublic(t) && t.approvalStatus === "approved");
+      .filter((t) => isPublishedPublic(t) && t.approvalStatus === "approved" && (showSampleProfiles || !t.isSample));
 
     const gallery = sortByOrder(
       galleryRes.docs.map((d) => stripPublicAuditFields(d.data)).filter((g) => isPublishedPublic(g))
@@ -224,29 +262,6 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
         })
       : DEFAULT_WEBSITE_CONTENT;
 
-    const rawSettings = settingsRes.doc?.data;
-    const rawSocial = (rawSettings?.social || {}) as Partial<WebsiteSettingsData["social"]>;
-    const mergedSocial = {
-      facebook: cleanSocialField(rawSocial.facebook ?? DEFAULT_WEBSITE_SETTINGS.social.facebook),
-      instagram: cleanSocialField(rawSocial.instagram ?? DEFAULT_WEBSITE_SETTINGS.social.instagram),
-      youtube: cleanSocialField(rawSocial.youtube ?? DEFAULT_WEBSITE_SETTINGS.social.youtube),
-      tiktok: cleanSocialField(rawSocial.tiktok ?? DEFAULT_WEBSITE_SETTINGS.social.tiktok),
-      x: cleanSocialField(rawSocial.x ?? DEFAULT_WEBSITE_SETTINGS.social.x),
-      linkedin: cleanSocialField(rawSocial.linkedin ?? DEFAULT_WEBSITE_SETTINGS.social.linkedin),
-    };
-
-    const settings: WebsiteSettingsData = rawSettings
-      ? stripPublicAuditFields({
-          ...DEFAULT_WEBSITE_SETTINGS,
-          ...rawSettings,
-          siteUrl:
-            !rawSettings.siteUrl || rawSettings.siteUrl.includes("humnaacademy.com")
-              ? DEFAULT_WEBSITE_SETTINGS.siteUrl
-              : rawSettings.siteUrl.trim().replace(/\/+$/, ""),
-          social: mergedSocial,
-        })
-      : DEFAULT_WEBSITE_SETTINGS;
-
     return {
       courses,
       teachers,
@@ -267,7 +282,9 @@ export async function fetchPublicSiteBundle(): Promise<PublicSiteBundle> {
   } catch (err: any) {
     return {
       courses: defaultPublishedCourses,
-      teachers: defaultPublishedTeachers,
+      teachers: defaultPublishedTeachers.filter(
+        (t) => Boolean(DEFAULT_WEBSITE_SETTINGS.showSampleProfiles) || (!t.isSample && !t.isPlaceholder)
+      ),
       pricingPlans: defaultPublishedPricing,
       blogs: defaultPublishedBlogs,
       faqs: defaultPublishedFaqs,

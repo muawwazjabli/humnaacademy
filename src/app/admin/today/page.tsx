@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { usePublicData } from "@/components/PublicDataContext";
 import {
   CalendarCheck,
   Clock,
@@ -15,32 +16,51 @@ import {
   Video,
   UserCheck,
 } from "lucide-react";
-import { DailyClassReport, FeeRecord, StudentRecord, TrialRequestRecord } from "@/types";
-import { extractStudentSchedule, format24hTo12h } from "@/lib/schedule-utils";
+import { DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
+import { DailyClassReport, FeeRecord, LeaveRequestRecord, StudentRecord, TeacherProfile, TrialRequestRecord } from "@/types";
+import {
+  extractStudentSchedule,
+  format24hTo12h,
+  getDateIsoInTimeZone,
+  getHalfHourTimeOptions,
+  getWeekdayInTimeZone,
+} from "@/lib/schedule-utils";
 
 export default function AdminTodayPage() {
   const { showToast } = useAdmin();
+  const { settings } = usePublicData();
+  const academyTz = settings?.academyTimezone || DEFAULT_ACADEMY_TIMEZONE;
+  const timeOptions = useMemo(() => getHalfHourTimeOptions(), []);
   const [loading, setLoading] = useState(true);
   const [resettingDemo, setResettingDemo] = useState(false);
 
   const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [trials, setTrials] = useState<TrialRequestRecord[]>([]);
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [reports, setReports] = useState<DailyClassReport[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestRecord[]>([]);
+  const [rescheduleTimeById, setRescheduleTimeById] = useState<Record<string, string>>({});
+  const [teacherChoiceById, setTeacherChoiceById] = useState<Record<string, string>>({});
+  const [updatingReqId, setUpdatingReqId] = useState<string | null>(null);
 
   const loadToday = useCallback(async () => {
     setLoading(true);
     try {
-      const [sRes, tRes, fRes, rRes] = await Promise.all([
+      const [sRes, tchRes, tRes, fRes, rRes, lRes] = await Promise.all([
         fetch("/api/admin/resource/students", { cache: "no-store" }),
+        fetch("/api/admin/resource/teachers", { cache: "no-store" }),
         fetch("/api/admin/resource/trial-requests", { cache: "no-store" }),
         fetch("/api/portal/fees", { cache: "no-store" }),
         fetch("/api/portal/daily-reports", { cache: "no-store" }),
+        fetch("/api/portal/leave-requests", { cache: "no-store" }),
       ]);
       if (sRes.ok) setStudents((await sRes.json()).items || []);
+      if (tchRes.ok) setTeachers((await tchRes.json()).items || []);
       if (tRes.ok) setTrials((await tRes.json()).items || []);
       if (fRes.ok) setFees((await fRes.json()).fees || []);
       if (rRes.ok) setReports((await rRes.json()).reports || []);
+      if (lRes.ok) setLeaveRequests((await lRes.json()).requests || []);
     } catch {
       showToast("error", "Could not load today's operations desk.");
     } finally {
@@ -52,9 +72,51 @@ export default function AdminTodayPage() {
     loadToday();
   }, [loadToday]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const todayWeekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()];
-  const todayDayNum = new Date().getDate();
+  const todayIso = getDateIsoInTimeZone(new Date(), academyTz);
+  const todayWeekday = getWeekdayInTimeZone(new Date(), academyTz);
+  const todayDayNum = Number(todayIso.slice(8, 10)) || new Date().getDate();
+  const pendingLeaves = useMemo(
+    () => leaveRequests.filter((r) => r.status === "pending"),
+    [leaveRequests]
+  );
+
+  const handleLeaveAction = async (
+    reqItem: LeaveRequestRecord,
+    status: "approved" | "declined"
+  ) => {
+    setUpdatingReqId(reqItem.id);
+    try {
+      const newStartTime =
+        status === "approved" && reqItem.type === "reschedule"
+          ? rescheduleTimeById[reqItem.id] || ""
+          : "";
+      const newTeacherId =
+        status === "approved" && reqItem.type === "teacher_change"
+          ? teacherChoiceById[reqItem.id] || ""
+          : "";
+      const res = await fetch("/api/portal/leave-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: reqItem.id,
+          status,
+          grantMakeup:
+            status === "approved" &&
+            reqItem.type !== "reschedule" &&
+            reqItem.type !== "teacher_change",
+          newStartTime: newStartTime || undefined,
+          newTeacherId: newTeacherId || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error("Update failed");
+      showToast("success", `Request ${status}.`);
+      await loadToday();
+    } catch {
+      showToast("error", "Failed to update request.");
+    } finally {
+      setUpdatingReqId(null);
+    }
+  };
 
   const classesToday = useMemo(
     () =>
@@ -362,6 +424,100 @@ export default function AdminTodayPage() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Pending Student/Teacher Leave, Reschedule & Teacher-Change Requests */}
+          <div className="bg-white dark:bg-[#0b231b] p-5 rounded-2xl border border-gray-200 dark:border-emerald-900/50 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-base font-bold flex items-center gap-2">
+                <CalendarCheck className="w-4 h-4 text-brand-emerald" />
+                <span>Pending Reschedule, Absence &amp; Teacher-Change Requests ({pendingLeaves.length})</span>
+              </h2>
+              <Link href="/admin/schedule" className="text-xs font-bold text-brand-emerald hover:underline">
+                Timetable &amp; Makeups →
+              </Link>
+            </div>
+            {pendingLeaves.length === 0 ? (
+              <p className="text-xs text-gray-500 py-4 text-center">
+                No pending reschedule or absence requests right now.
+              </p>
+            ) : (
+              <div className="space-y-2.5 text-xs">
+                {pendingLeaves.map((reqItem) => {
+                  const activeTeachers = teachers.filter((t) => !t.isDemo && !t.isPlaceholder && (t.status === "published" || t.published));
+                  const slotVal = rescheduleTimeById[reqItem.id] || "";
+                  const teacherVal = teacherChoiceById[reqItem.id] || "";
+                  return (
+                    <div
+                      key={reqItem.id}
+                      className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-bold text-gray-900 dark:text-white">
+                          {reqItem.studentName || reqItem.teacherName || "Student"} •{" "}
+                          <span className="uppercase text-brand-emerald dark:text-brand-gold">
+                            {reqItem.type.replace("_", " ")}
+                          </span>{" "}
+                          ({reqItem.date})
+                        </p>
+                        {reqItem.preferredNewTime && (
+                          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                            Requested Time: {reqItem.preferredNewTime}
+                          </p>
+                        )}
+                        <p className="text-gray-600 dark:text-emerald-200/80">{reqItem.reason}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {reqItem.type === "reschedule" && (
+                          <select
+                            aria-label={`Select new class time for ${reqItem.studentName}`}
+                            value={slotVal}
+                            onChange={(e) => setRescheduleTimeById((p) => ({ ...p, [reqItem.id]: e.target.value }))}
+                            className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white dark:bg-[#081d16] text-xs font-semibold"
+                          >
+                            <option value="">-- Pick New Slot Time --</option>
+                            {timeOptions.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        )}
+                        {reqItem.type === "teacher_change" && activeTeachers.length > 0 && (
+                          <select
+                            aria-label={`Select new teacher for ${reqItem.studentName}`}
+                            value={teacherVal}
+                            onChange={(e) => setTeacherChoiceById((p) => ({ ...p, [reqItem.id]: e.target.value }))}
+                            className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white dark:bg-[#081d16] text-xs font-semibold"
+                          >
+                            <option value="">-- Assign New Teacher --</option>
+                            {activeTeachers.map((tch) => (
+                              <option key={tch.id} value={tch.id}>{tch.name}</option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          disabled={updatingReqId === reqItem.id}
+                          onClick={() => handleLeaveAction(reqItem, "approved")}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold"
+                        >
+                          {reqItem.type === "reschedule" || reqItem.type === "teacher_change"
+                            ? "Approve & Apply"
+                            : "Approve"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingReqId === reqItem.id}
+                          onClick={() => handleLeaveAction(reqItem, "declined")}
+                          className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-emerald-700 font-bold hover:bg-gray-100"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
