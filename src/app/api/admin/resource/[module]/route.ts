@@ -631,6 +631,50 @@ export async function DELETE(
   if (params.module === "teachers") {
     await deleteDocument("teacherPrivate", id, auth.authToken);
   }
+  let cascadeSummary = "";
+  if (params.module === "students") {
+    const deleteByField = async (col: string, field: string, value: string): Promise<string[]> => {
+      const qRes = await queryCollectionByField<Record<string, any>>(col, field, value, auth.authToken, 500);
+      if (qRes.docs.length === 0) return [];
+      await Promise.all(qRes.docs.map((d) => deleteDocument(col, d.id, auth.authToken).catch(() => {})));
+      return qRes.docs.map((d) => d.id);
+    };
+
+    const [deletedLeaveIds, deletedMakeupIds, deletedReportIds, deletedExamIds, deletedParentReportIds, deletedFeeIds, deletedMsgIds, deletedReminderIds] =
+      await Promise.all([
+        deleteByField("leaveRequests", "studentId", id),
+        deleteByField("makeups", "studentId", id),
+        deleteByField("dailyReports", "studentId", id),
+        deleteByField("exams", "studentId", id),
+        deleteByField("parentReports", "studentId", id),
+        deleteByField("feeRecords", "studentId", id),
+        deleteByField("portalMessages", "studentId", id),
+        deleteByField("reminders", "targetId", id),
+      ]);
+
+    const notifTargets = [id, ...deletedLeaveIds];
+    let deletedNotifCount = 0;
+    if (notifTargets.length > 0) {
+      const notifGroups = await Promise.all(
+        notifTargets.map((targetRef) => deleteByField("notifications", "recordId", targetRef))
+      );
+      deletedNotifCount = notifGroups.reduce((acc, arr) => acc + arr.length, 0);
+    }
+
+    const totalCascaded =
+      deletedLeaveIds.length +
+      deletedMakeupIds.length +
+      deletedReportIds.length +
+      deletedExamIds.length +
+      deletedParentReportIds.length +
+      deletedFeeIds.length +
+      deletedMsgIds.length +
+      deletedReminderIds.length +
+      deletedNotifCount;
+    if (totalCascaded > 0) {
+      cascadeSummary = ` (cascaded ${deletedLeaveIds.length} leaveRequests, ${deletedMakeupIds.length} makeups, ${deletedReportIds.length} dailyReports, ${deletedExamIds.length} exams, ${deletedParentReportIds.length} parentReports, ${deletedFeeIds.length} feeRecords, ${deletedMsgIds.length} portalMessages, ${deletedReminderIds.length} reminders, ${deletedNotifCount} notifications)`;
+    }
+  }
   if (orphanAuthUidToDelete) {
     if (params.module === "students") {
       // Only delete Firebase Auth user if no sibling students still share this parent authUid
@@ -654,7 +698,7 @@ export async function DELETE(
     auth.admin,
     `Deleted ${cfg.label}`,
     cfg.label,
-    `${auth.admin.name} deleted record ${id} from ${cfg.label}.`,
+    `${auth.admin.name} deleted record ${id} from ${cfg.label}.${cascadeSummary}`,
     id
   );
 

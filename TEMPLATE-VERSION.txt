@@ -1,6 +1,11 @@
-TEMPLATE_VERSION=v1.3.2-template
+TEMPLATE_VERSION=v1.3.3-template
 RELEASE_DATE=2026-12-17
 FRAMEWORK=Next.js 14 + Firebase (Spark Free Tier Compatible) + Vercel (Hobby Free Tier Compatible)
+
+CHANGELOG (v1.3.3-template):
+- Admin Session Precedence Over Stale Demo Cookies (H1): Fixed `PATCH /api/portal/leave-requests` so authenticated admin sessions are never blocked or downgraded by stale Demo Student / Demo Teacher portal cookies in the same browser. Audited and fixed sibling routes (`fees`, `daily-reports`, `makeups`, `exams`, `parent-reports`, `messages`) and added explicit admin role hints on admin UI calls.
+- Student Deletion Cascade (H2): Deleting a student via `DELETE /api/admin/resource/students` now cascades cleanup across `leaveRequests`, `makeups`, `dailyReports`, `exams`, `parentReports`, `feeRecords`, `portalMessages`, `reminders`, and linked `notifications`, while preserving `activityLogs` as audit trail and keeping F12 Firebase Auth user cleanup intact.
+- Admin Fee Ledger Completeness (H3): Fixed `GET /api/portal/fees` so a stale Demo Student cookie no longer hides real invoices from admins on `/admin/fees` or `/admin/today`; added explicit all-time paid count/total alongside Collected This Month and active filter indicators in `/admin/fees`.
 
 CHANGELOG (v1.3.2-template):
 - Acting-Role Isolation & Reschedule Flow (G1/G2): Scoped demo/preview guards strictly to the acting portal session on shared endpoints (stale demo teacher cookies no longer block real student submissions). Disabled reschedule/teacher-change approvals until a new slot or teacher is selected (both UI and PATCH HTTP 400 validation), added explicit Schedule approval error handling, and unified Declined/Rejected badges.

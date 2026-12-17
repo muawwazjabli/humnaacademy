@@ -44,7 +44,7 @@ export default function AdminExamsPage() {
     setLoading(true);
     try {
       const [eRes, sRes] = await Promise.all([
-        fetch("/api/portal/exams"),
+        fetch("/api/portal/exams?role=admin", { cache: "no-store" }),
         fetch("/api/admin/resource/students"),
       ]);
       const [eData, sData] = await Promise.all([eRes.json(), sRes.json()]);
@@ -67,7 +67,7 @@ export default function AdminExamsPage() {
       const res = await fetch("/api/portal/exams", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, requesterRole: "admin" }),
       });
       if (!res.ok) throw new Error("Failed to save assessment");
       setModalOpen(false);

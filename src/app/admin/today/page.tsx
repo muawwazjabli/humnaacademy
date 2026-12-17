@@ -53,9 +53,9 @@ export default function AdminTodayPage() {
         fetch("/api/admin/resource/students", { cache: "no-store" }),
         fetch("/api/admin/resource/teachers", { cache: "no-store" }),
         fetch("/api/admin/resource/trial-requests", { cache: "no-store" }),
-        fetch("/api/portal/fees", { cache: "no-store" }),
-        fetch("/api/portal/daily-reports", { cache: "no-store" }),
-        fetch("/api/portal/leave-requests", { cache: "no-store" }),
+        fetch("/api/portal/fees?role=admin", { cache: "no-store" }),
+        fetch("/api/portal/daily-reports?role=admin", { cache: "no-store" }),
+        fetch("/api/portal/leave-requests?role=admin", { cache: "no-store" }),
       ]);
       if (sRes.ok) setStudents((await sRes.json()).items || []);
       if (tchRes.ok) setTeachers((await tchRes.json()).items || []);
@@ -110,6 +110,7 @@ export default function AdminTodayPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requesterRole: "admin",
           id: reqItem.id,
           status,
           grantMakeup:

@@ -34,7 +34,7 @@ export default function AdminMessagesPage() {
     try {
       const [res, pRes] = await Promise.all([
         fetch("/api/admin/resource/messages", { cache: "no-store" }),
-        fetch("/api/portal/messages", { cache: "no-store" }),
+        fetch("/api/portal/messages?role=admin", { cache: "no-store" }),
       ]);
       if (res.ok) {
         const j = await res.json();

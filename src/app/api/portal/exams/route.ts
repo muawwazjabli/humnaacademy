@@ -85,15 +85,19 @@ export async function POST(req: NextRequest) {
     if (!adminAuth && !teacherAuth) {
       return NextResponse.json({ error: "Only teachers or administrators can record assessments." }, { status: 403 });
     }
-    if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
-      return NextResponse.json({ error: "Demo or read-only preview mode cannot record exams." }, { status: 403 });
-    }
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+    });
+    if (actingRole !== "admin") {
+      if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo or read-only preview mode cannot record exams." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
       if (pwBlock) return pwBlock;
     }
 
-    const body = await req.json();
     const {
       studentId,
       type = "Monthly review",
@@ -123,10 +127,11 @@ export async function POST(req: NextRequest) {
       id,
       studentId,
       studentName: student?.fullName || body.studentName || "Student",
-      teacherId: teacherAuth ? teacherAuth.teacher.id : (body.teacherId || student?.assignedTeacherId || "admin"),
-      teacherName: teacherAuth
-        ? teacherAuth.teacher.name
-        : (body.teacherName || student?.assignedTeacherName || adminAuth?.admin.name || "Academy Examiner"),
+      teacherId: actingRole === "teacher" && teacherAuth ? teacherAuth.teacher.id : (body.teacherId || student?.assignedTeacherId || "admin"),
+      teacherName:
+        actingRole === "teacher" && teacherAuth
+          ? teacherAuth.teacher.name
+          : (body.teacherName || student?.assignedTeacherName || adminAuth?.admin.name || "Academy Examiner"),
       type,
       date,
       score: String(score),

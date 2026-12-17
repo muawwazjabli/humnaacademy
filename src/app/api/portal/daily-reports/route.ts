@@ -103,15 +103,18 @@ export async function POST(req: NextRequest) {
     if (!teacherAuth && !adminAuth) {
       return NextResponse.json({ error: "Only teachers or administrators can submit daily reports." }, { status: 403 });
     }
-    if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
-      return NextResponse.json({ error: "Demo and read-only preview sessions cannot save Sabaq entries." }, { status: 403 });
-    }
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+    });
+    if (actingRole !== "admin") {
+      if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo and read-only preview sessions cannot save Sabaq entries." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
       if (pwBlock) return pwBlock;
     }
-
-    const body = await req.json();
     const {
       studentId,
       date,
@@ -141,7 +144,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Teacher ownership check: cannot log reports for unassigned students (B3)
-    if (teacherAuth && !adminAuth) {
+    if (actingRole === "teacher" && teacherAuth) {
       const assignedMatch = sDoc.doc.data.assignedTeacherId === teacherAuth.teacher.id;
       if (!assignedMatch) {
         return NextResponse.json(
@@ -159,8 +162,11 @@ export async function POST(req: NextRequest) {
       id: reportId,
       studentId,
       studentName,
-      teacherId: teacherAuth ? teacherAuth.teacher.id : "admin",
-      teacherName: teacherAuth ? teacherAuth.teacher.name : (adminAuth?.admin.name || "Academy Coordinator"),
+      teacherId: actingRole === "teacher" && teacherAuth ? teacherAuth.teacher.id : "admin",
+      teacherName:
+        actingRole === "teacher" && teacherAuth
+          ? teacherAuth.teacher.name
+          : adminAuth?.admin.name || "Academy Coordinator",
       date: String(date).slice(0, 20),
       attendance: attendance as "Present" | "Absent" | "Leave",
       sabaq: String(sabaq || "").trim().slice(0, 400),
@@ -237,7 +243,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: true, homeworkDoneByParent: done });
     }
 
-    if (teacherAuth && !adminAuth) {
+    if (actingRole === "teacher" && teacherAuth) {
       // Teacher ownership verification before allowing homeworkTask update (B3)
       const reportTeacherMatch = doc.doc.data.teacherId === teacherAuth.teacher.id;
       const assignedMatch = teacherAuth.students.some((s) => s.id === doc.doc!.data.studentId);
@@ -246,7 +252,7 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    if ((teacherAuth || adminAuth) && homeworkTask !== undefined) {
+    if ((actingRole === "teacher" || actingRole === "admin") && homeworkTask !== undefined) {
       await updateDocument("dailyReports", id, { homeworkTask: String(homeworkTask || "").trim().slice(0, 300) }, token);
     }
 

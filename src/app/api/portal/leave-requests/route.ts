@@ -260,11 +260,18 @@ export async function PATCH(req: NextRequest) {
     if (!teacherAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
-    if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
-      return NextResponse.json({ error: "Demo or read-only preview mode cannot update leave requests." }, { status: 403 });
-    }
 
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+    });
+
+    // When an admin session is acting, demo/preview portal cookies never block or downgrade it (H1)
+    if (actingRole !== "admin") {
+      if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo or read-only preview mode cannot update leave requests." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({
         actingRole: teacherAuth ? "teacher" : null,
         teacherAuth,
@@ -272,7 +279,6 @@ export async function PATCH(req: NextRequest) {
       if (pwBlock) return pwBlock;
     }
 
-    const body = await req.json();
     const {
       id,
       status,
@@ -321,7 +327,7 @@ export async function PATCH(req: NextRequest) {
     if (adminNotes) notesParts.push(String(adminNotes).trim());
 
     // Apply approved slot/teacher updates cleanly to student record (admin-only)
-    if (status === "approved" && adminAuth && reqData.studentId) {
+    if (status === "approved" && actingRole === "admin" && adminAuth && reqData.studentId) {
       const studentUpdates: Record<string, any> = { updatedAt: now };
       if (newStartTime && typeof newStartTime === "string") {
         studentUpdates.startTime = newStartTime;
@@ -357,8 +363,7 @@ export async function PATCH(req: NextRequest) {
       token || undefined
     );
 
-    if (grantMakeup && status === "approved" && existing.doc?.data.studentId) {
-      const reqData = existing.doc.data;
+    if (grantMakeup && status === "approved" && reqData.studentId) {
       const makeupId = `mk-${reqData.studentId}-${Date.now().toString(36)}`;
       const makeup: MakeupClassRecord = {
         id: makeupId,

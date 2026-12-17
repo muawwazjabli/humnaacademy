@@ -86,15 +86,19 @@ export async function POST(req: NextRequest) {
     if (!adminAuth && !teacherAuth) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
-      return NextResponse.json({ error: "Demo or read-only preview cannot generate monthly reports." }, { status: 403 });
-    }
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+    });
+    if (actingRole !== "admin") {
+      if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo or read-only preview cannot generate monthly reports." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
       if (pwBlock) return pwBlock;
     }
 
-    const body = await req.json();
     const {
       studentId,
       month = new Date().toISOString().slice(0, 7), // YYYY-MM
@@ -188,8 +192,8 @@ export async function POST(req: NextRequest) {
       studentName: student.fullName,
       parentName: student.parentName || "",
       courseName: student.selectedCourse,
-      teacherId: student.assignedTeacherId || teacherAuth?.teacher.id || "",
-      teacherName: student.assignedTeacherName || teacherAuth?.teacher.name || "Academy Teacher",
+      teacherId: student.assignedTeacherId || (actingRole === "teacher" ? teacherAuth?.teacher.id : "") || "",
+      teacherName: student.assignedTeacherName || (actingRole === "teacher" ? teacherAuth?.teacher.name : "") || "Academy Teacher",
       month,
       classesHeld,
       classesAttended,

@@ -89,19 +89,23 @@ export async function POST(req: NextRequest) {
     if (!adminAuth && !teacherAuth) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
-      return NextResponse.json({ error: "Demo or read-only preview cannot create makeup classes." }, { status: 403 });
-    }
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+    });
+    if (actingRole !== "admin") {
+      if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo or read-only preview cannot create makeup classes." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
       if (pwBlock) return pwBlock;
     }
 
-    const body = await req.json();
     const {
       studentId,
       originalDate,
-      cancelledBy = teacherAuth ? "teacher" : "admin",
+      cancelledBy = actingRole === "teacher" ? "teacher" : "admin",
       reason = "Scheduled cancellation",
       status = "credit_available",
       makeupDate = "",
@@ -126,8 +130,8 @@ export async function POST(req: NextRequest) {
       id,
       studentId,
       studentName: student?.fullName || body.studentName || "Student",
-      teacherId: body.teacherId || student?.assignedTeacherId || teacherAuth?.teacher.id || "",
-      teacherName: body.teacherName || student?.assignedTeacherName || teacherAuth?.teacher.name || "",
+      teacherId: body.teacherId || student?.assignedTeacherId || (actingRole === "teacher" ? teacherAuth?.teacher.id : "") || "",
+      teacherName: body.teacherName || student?.assignedTeacherName || (actingRole === "teacher" ? teacherAuth?.teacher.name : "") || "",
       originalDate,
       cancelledBy,
       reason,
@@ -161,15 +165,19 @@ export async function PATCH(req: NextRequest) {
     if (!adminAuth && !teacherAuth) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if ((teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) && !adminAuth) {
-      return NextResponse.json({ error: "Demo or read-only preview cannot update makeup classes." }, { status: 403 });
-    }
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasTeacher: Boolean(teacherAuth),
+    });
+    if (actingRole !== "admin") {
+      if (teacherAuth?.isAdminPreview || teacherAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo or read-only preview cannot update makeup classes." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({ actingRole: "teacher", teacherAuth });
       if (pwBlock) return pwBlock;
     }
 
-    const body = await req.json();
     const { id, status, makeupDate, makeupStartTime, meetingLink, reason } = body;
     if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
 

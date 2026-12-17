@@ -32,6 +32,8 @@ export default function AdminFeesPage() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [summary, setSummary] = useState({
     collectedThisMonth: 0,
+    totalCollected: 0,
+    paidCount: 0,
     outstandingAmount: 0,
     overdueCount: 0,
     dueCount: 0,
@@ -77,8 +79,8 @@ export default function AdminFeesPage() {
     setLoading(true);
     try {
       const [feeRes, stRes] = await Promise.all([
-        fetch("/api/portal/fees"),
-        fetch("/api/admin/resource/students"),
+        fetch("/api/portal/fees?role=admin", { cache: "no-store" }),
+        fetch("/api/admin/resource/students", { cache: "no-store" }),
       ]);
       const feeData = await feeRes.json();
       const stData = await stRes.json();
@@ -123,10 +125,10 @@ export default function AdminFeesPage() {
     if (!form.studentId) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/portal/fees", {
+      const res = await fetch("/api/portal/fees?role=admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, adminWrite: true }),
+        body: JSON.stringify({ ...form, requesterRole: "admin", adminWrite: true }),
       });
       if (!res.ok) {
         const d = await res.json();
@@ -226,6 +228,9 @@ export default function AdminFeesPage() {
               <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
                 ${summary.collectedThisMonth}
               </p>
+              <p className="text-[11px] text-gray-400">
+                All-time paid: ${summary.totalCollected ?? 0} ({summary.paidCount ?? 0} invoices)
+              </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-900/50 flex items-center justify-center text-emerald-700">
               <CheckCircle2 className="w-6 h-6" />
@@ -275,6 +280,7 @@ export default function AdminFeesPage() {
             />
           </div>
           <select
+            aria-label="Filter fee invoices by status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
@@ -289,6 +295,25 @@ export default function AdminFeesPage() {
             <option value="paid">Paid</option>
             <option value="waived">Waived</option>
           </select>
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 dark:text-emerald-200/70">
+            <span className="px-2.5 py-1 rounded-full bg-gray-100 dark:bg-emerald-950/60">
+              Showing {filtered.length} of {fees.length} invoices
+              {statusFilter !== "all" ? ` • Status: ${statusFilter}` : ""}
+            </span>
+            {(statusFilter !== "all" || search) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setSearch("");
+                  setPage(1);
+                }}
+                className="text-emerald-800 dark:text-emerald-300 underline hover:no-underline"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Table */}

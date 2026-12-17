@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken } from "@/lib/firebase-admin-sdk";
 import { deleteDocument, getDocument, listCollection, queryCollectionByField, setDocument, updateDocument } from "@/lib/firebase-rest";
-import { enforceMustChangePassword, getAuthenticatedStudent, isRecordDemo, resolveScopedStudentId } from "@/lib/portal-auth";
+import {
+  enforceMustChangePassword,
+  getAuthenticatedStudent,
+  isRecordDemo,
+  resolvePortalActingRole,
+  resolveScopedStudentId,
+} from "@/lib/portal-auth";
 import { getAuthenticatedAdmin, logAdminActivity } from "@/lib/auth-server";
 import { FeeRecord, StudentRecord, WebsiteSettingsData } from "@/types";
 import { DEFAULT_ACADEMY_TIMEZONE } from "@/lib/constants";
@@ -24,7 +30,12 @@ export async function GET(req: NextRequest) {
     if (!studentAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (!adminAuth) {
+    const actingRole = resolvePortalActingRole(req, null, {
+      hasAdmin: Boolean(adminAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+
+    if (actingRole !== "admin") {
       const pwBlock = enforceMustChangePassword({ actingRole: "student", studentAuth });
       if (pwBlock) return pwBlock;
     }
@@ -33,7 +44,7 @@ export async function GET(req: NextRequest) {
     const requestedStudentId = searchParams.get("studentId") || searchParams.get("childId");
 
     let targetStudentId = requestedStudentId;
-    if (studentAuth && !adminAuth) {
+    if (actingRole === "student" && studentAuth) {
       const scoped = resolveScopedStudentId(studentAuth, requestedStudentId);
       if (!scoped.allowed) {
         return NextResponse.json({ error: "Forbidden: cannot access another student's fee ledger." }, { status: 403 });
@@ -56,10 +67,13 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    if (studentAuth?.isDemoSession) {
-      items = items.filter((r) => isRecordDemo(r));
-    } else if (!adminAuth) {
-      items = items.filter((r) => !isRecordDemo(r));
+    // Only isolate demo/real fee records by student cookie when acting as student (H1/H3)
+    if (actingRole === "student") {
+      if (studentAuth?.isDemoSession) {
+        items = items.filter((r) => isRecordDemo(r));
+      } else {
+        items = items.filter((r) => !isRecordDemo(r));
+      }
     }
 
     if (targetStudentId) {
@@ -73,12 +87,16 @@ export async function GET(req: NextRequest) {
 
     const currentMonthPrefix = getMonthIsoInTimeZone(new Date(), academyTz);
     let collectedThisMonth = 0;
+    let totalCollected = 0;
+    let paidCount = 0;
     let outstandingAmount = 0;
     let overdueCount = 0;
     let dueCount = 0;
     for (const f of items) {
       const amt = Number(f.netAmount ?? String(f.amount || "0").replace(/[^0-9.]/g, "")) || 0;
       if (f.status === "paid") {
+        totalCollected += amt;
+        paidCount += 1;
         if ((f.paymentDate || f.paidAt || "").startsWith(currentMonthPrefix) || (f.month || "").startsWith(currentMonthPrefix)) {
           collectedThisMonth += amt;
         }
@@ -96,6 +114,8 @@ export async function GET(req: NextRequest) {
       fees: items,
       summary: {
         collectedThisMonth: Math.round(collectedThisMonth * 100) / 100,
+        totalCollected: Math.round(totalCollected * 100) / 100,
+        paidCount,
         outstandingAmount: Math.round(outstandingAmount * 100) / 100,
         overdueCount,
         dueCount,
@@ -114,21 +134,22 @@ export async function POST(req: NextRequest) {
     if (!studentAuth && !adminAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (!adminAuth) {
-      const pwBlock = enforceMustChangePassword({ actingRole: "student", studentAuth });
-      if (pwBlock) return pwBlock;
-    }
-    if ((studentAuth?.isAdminPreview || studentAuth?.isDemoSession) && !adminAuth) {
-      return NextResponse.json({ error: "Demo or read-only preview mode cannot submit fee updates." }, { status: 403 });
-    }
-    if (!adminAuth) {
+    const body = await req.json();
+    const actingRole = resolvePortalActingRole(req, body, {
+      hasAdmin: Boolean(adminAuth),
+      hasStudent: Boolean(studentAuth),
+    });
+
+    if (actingRole !== "admin") {
+      if (studentAuth?.isAdminPreview || studentAuth?.isDemoSession) {
+        return NextResponse.json({ error: "Demo or read-only preview mode cannot submit fee updates." }, { status: 403 });
+      }
       const pwBlock = enforceMustChangePassword({ actingRole: "student", studentAuth });
       if (pwBlock) return pwBlock;
     }
 
-    const body = await req.json();
-    // If request comes strictly from student portal (or without admin override), prevent student from setting status='paid'
-    const isAdminWrite = Boolean(adminAuth && !studentAuth?.isAdminPreview && body.adminWrite !== false);
+    // If request comes from admin (and not explicitly scoped to student portal), honor admin write regardless of stale preview cookies (H1)
+    const isAdminWrite = Boolean(adminAuth && actingRole === "admin" && body.adminWrite !== false);
 
     const studentId = isAdminWrite ? body.studentId : (studentAuth?.student.id || body.studentId);
     if (!studentId) {

@@ -62,8 +62,8 @@ export default function AdminSchedulePage() {
       const [sRes, tRes, mRes, lRes] = await Promise.all([
         fetch("/api/admin/resource/students"),
         fetch("/api/admin/resource/teachers"),
-        fetch("/api/portal/makeups"),
-        fetch("/api/portal/leave-requests"),
+        fetch("/api/portal/makeups?role=admin", { cache: "no-store" }),
+        fetch("/api/portal/leave-requests?role=admin", { cache: "no-store" }),
       ]);
       const [sData, tData, mData, lData] = await Promise.all([
         sRes.json(),
@@ -106,7 +106,7 @@ export default function AdminSchedulePage() {
       const res = await fetch("/api/portal/makeups", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mkForm),
+        body: JSON.stringify({ ...mkForm, requesterRole: "admin" }),
       });
       if (!res.ok) throw new Error("Failed to save makeup record");
       setMakeupModalOpen(false);
@@ -122,7 +122,7 @@ export default function AdminSchedulePage() {
     await fetch("/api/portal/makeups", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify({ id, status, requesterRole: "admin" }),
     });
     await loadAll();
   };
@@ -143,7 +143,7 @@ export default function AdminSchedulePage() {
       const res = await fetch("/api/portal/leave-requests", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: reqItem.id, status: "approved", grantMakeup, newStartTime, newTeacherId }),
+        body: JSON.stringify({ id: reqItem.id, status: "approved", grantMakeup, newStartTime, newTeacherId, requesterRole: "admin" }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Failed to approve request.");
@@ -183,6 +183,7 @@ export default function AdminSchedulePage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requesterRole: "admin",
           id: reqItem.id,
           status: "approved",
           grantMakeup: true,

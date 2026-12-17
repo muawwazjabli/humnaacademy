@@ -261,7 +261,7 @@ export default function AdminStudentsPage() {
     setReportStudent(student);
     setLoadingReports(true);
     try {
-      const res = await fetch(`/api/portal/daily-reports?studentId=${student.id}`);
+      const res = await fetch(`/api/portal/daily-reports?role=admin&studentId=${student.id}`);
       if (res.ok) {
         const j = await res.json();
         setStudentReports(j.reports || []);
@@ -280,7 +280,7 @@ export default function AdminStudentsPage() {
         fetch("/api/admin/resource/students", { cache: "no-store" }),
         fetch("/api/admin/resource/teachers", { cache: "no-store" }),
         fetch("/api/admin/resource/courses", { cache: "no-store" }),
-        fetch("/api/portal/fees", { cache: "no-store" }),
+        fetch("/api/portal/fees?role=admin", { cache: "no-store" }),
       ]);
       if (sRes.ok) {
         const j = await sRes.json();

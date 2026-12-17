@@ -255,10 +255,11 @@ function TrialRequestsContent() {
 
       // Automatically generate initial monthly fee invoice & one-time WhatsApp parent portal credentials
       if (stJson?.item?.id) {
-        await fetch("/api/portal/fees", {
+        await fetch("/api/portal/fees?role=admin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            requesterRole: "admin",
             studentId: stJson.item.id,
             month: getMonthIsoInTimeZone(new Date(), academyTz),
             grossAmount: 45,

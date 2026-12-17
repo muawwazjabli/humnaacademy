@@ -31,7 +31,7 @@ export default function AdminParentReportsPage() {
     setLoading(true);
     try {
       const [rRes, sRes] = await Promise.all([
-        fetch("/api/portal/parent-reports"),
+        fetch("/api/portal/parent-reports?role=admin", { cache: "no-store" }),
         fetch("/api/admin/resource/students"),
       ]);
       const [rData, sData] = await Promise.all([rRes.json(), sRes.json()]);
@@ -55,6 +55,7 @@ export default function AdminParentReportsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requesterRole: "admin",
           studentId: selectedStudentId,
           month,
           teacherComment,
