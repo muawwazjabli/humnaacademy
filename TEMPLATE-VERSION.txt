@@ -1,6 +1,9 @@
-TEMPLATE_VERSION=v1.3.3-template
+TEMPLATE_VERSION=v1.3.4-template
 RELEASE_DATE=2026-12-17
 FRAMEWORK=Next.js 14 + Firebase (Spark Free Tier Compatible) + Vercel (Hobby Free Tier Compatible)
+
+CHANGELOG (v1.3.4-template):
+- Combined Save & Issue 1-Time Password Guarantee (I1): Hardened both Student and Teacher Add/Edit flows so "Save Student & Issue 1-Time Password" and "Save Teacher & Issue 1-Time Password" persist the normalized record first, pass `explicitInitialPassword` atomically on new Auth account creation (avoiding double password overwrite races), guarantee `portalUsername` uniqueness against unrelated records, preserve credential metadata across subsequent Save clicks, and sync `form`, list state, and `profileView` immediately.
 
 CHANGELOG (v1.3.3-template):
 - Admin Session Precedence Over Stale Demo Cookies (H1): Fixed `PATCH /api/portal/leave-requests` so authenticated admin sessions are never blocked or downgraded by stale Demo Student / Demo Teacher portal cookies in the same browser. Audited and fixed sibling routes (`fees`, `daily-reports`, `makeups`, `exams`, `parent-reports`, `messages`) and added explicit admin role hints on admin UI calls.

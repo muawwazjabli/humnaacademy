@@ -9,7 +9,7 @@ import {
   adminUpdateAuthPassword,
   generateStrongTempPassword,
 } from "@/lib/firebase-admin-sdk";
-import { getDocument, listCollectionPage, setDocument, updateDocument } from "@/lib/firebase-rest";
+import { getDocument, listCollectionPage, queryCollectionByField, setDocument, updateDocument } from "@/lib/firebase-rest";
 import { StudentRecord, TeacherPrivateRecord, TeacherProfile, WebsiteSettingsData } from "@/types";
 import { ACADEMY_CONFIG, resolveSiteUrl } from "@/lib/constants";
 import { verifySameOrigin } from "@/lib/csrf";
@@ -115,10 +115,27 @@ export async function POST(req: NextRequest) {
       }
 
       const displayName = record.parentName || record.fullName || "Parent / Student";
-      const cleanUsername =
+      let cleanUsername =
         (portalUsername || sharedUsername || record.fullName || "student")
           .toLowerCase()
           .replace(/[^a-z0-9._-]/g, "") || `student${recordId.slice(0, 6)}`;
+
+      // Guarantee username uniqueness across unrelated student docs so student login resolves the right record (I1)
+      if (!linkedParentAccount) {
+        const collisionCheck = await queryCollectionByField<StudentRecord>(
+          "students",
+          "portalUsername",
+          cleanUsername,
+          auth.authToken,
+          10
+        );
+        const unrelatedOwner = collisionCheck.docs.some(
+          (d) => d.id !== recordId && !d.data.isDemo && (!sharedParentUid || d.data.authUid !== sharedParentUid)
+        );
+        if (unrelatedOwner) {
+          cleanUsername = `${cleanUsername}-${recordId.replace(/[^a-z0-9]/gi, "").slice(-4).toLowerCase()}`;
+        }
+      }
 
       const resolvedEmail = (
         portalEmail ||
@@ -172,6 +189,7 @@ export async function POST(req: NextRequest) {
         displayName,
         role: "student",
         recordId,
+        explicitInitialPassword: tempPassword,
       });
       if (!provisioned.success || !provisioned.uid) {
         return NextResponse.json(
@@ -180,12 +198,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const pwRes = await adminUpdateAuthPassword(provisioned.uid, tempPassword);
-      if (!pwRes.success) {
-        return NextResponse.json(
-          { error: pwRes.error || "Failed to apply temporary password." },
-          { status: 500 }
-        );
+      if (!provisioned.createdNew) {
+        const pwRes = await adminUpdateAuthPassword(provisioned.uid, tempPassword);
+        if (!pwRes.success) {
+          return NextResponse.json(
+            { error: pwRes.error || "Failed to apply temporary password." },
+            { status: 500 }
+          );
+        }
       }
 
       const nextVersion = Number(record.sessionVersion || 1) + 1;
@@ -255,10 +275,21 @@ export async function POST(req: NextRequest) {
       }
 
       const displayName = record.name || "Teacher";
-      const cleanUsername =
+      let cleanUsername =
         (portalUsername || record.portalUsername || displayName)
           .toLowerCase()
           .replace(/[^a-z0-9._-]/g, "") || `teacher${recordId.slice(0, 6)}`;
+
+      const teacherCollision = await queryCollectionByField<TeacherPrivateRecord>(
+        "teacherPrivate",
+        "portalUsername",
+        cleanUsername,
+        auth.authToken,
+        10
+      );
+      if (teacherCollision.docs.some((d) => d.id !== recordId && !d.data.isDemo)) {
+        cleanUsername = `${cleanUsername}-${recordId.replace(/[^a-z0-9]/gi, "").slice(-4).toLowerCase()}`;
+      }
 
       const resolvedEmail = (
         portalEmail ||
@@ -274,6 +305,7 @@ export async function POST(req: NextRequest) {
         displayName,
         role: "teacher",
         recordId,
+        explicitInitialPassword: tempPassword,
       });
       if (!provisioned.success || !provisioned.uid) {
         return NextResponse.json(
@@ -282,12 +314,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const pwRes = await adminUpdateAuthPassword(provisioned.uid, tempPassword);
-      if (!pwRes.success) {
-        return NextResponse.json(
-          { error: pwRes.error || "Failed to set temporary password." },
-          { status: 500 }
-        );
+      if (!provisioned.createdNew) {
+        const pwRes = await adminUpdateAuthPassword(provisioned.uid, tempPassword);
+        if (!pwRes.success) {
+          return NextResponse.json(
+            { error: pwRes.error || "Failed to set temporary password." },
+            { status: 500 }
+          );
+        }
       }
 
       const privateDoc: TeacherPrivateRecord = {

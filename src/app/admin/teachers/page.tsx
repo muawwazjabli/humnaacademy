@@ -97,42 +97,138 @@ export default function AdminTeachersPage() {
   } | null>(null);
   const [copiedResetLink, setCopiedResetLink] = useState(false);
 
-  const issueTeacherPasswordReset = async (teacherId: string, portalUsername?: string, email?: string) => {
-    setIssuingResetId(teacherId);
+  const persistTeacherRecord = async (): Promise<TeacherProfile | null> => {
+    const displayName = (form.englishName || form.name || "").trim();
+    if (!displayName) {
+      showToast("error", "Teacher full name is required.");
+      return null;
+    }
+
+    const cleanUsername = String(form.portalUsername || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, "");
+    const cleanEmail = String(form.email || "").trim().toLowerCase();
+
+    const slots = form.availabilitySlots || [];
+    const summary =
+      slots.length > 0
+        ? slots.map((s) => `${s.day} ${format24hTo12h(s.startTime)}-${format24hTo12h(s.endTime)}`).join(", ")
+        : form.availability;
+    const safeTeacherForm = { ...form } as Record<string, any>;
+    delete safeTeacherForm.hasPortalAccount;
+    delete safeTeacherForm.mustChangePassword;
+    delete safeTeacherForm.tempPasswordExpiresAt;
+    delete safeTeacherForm.authUid;
+    delete safeTeacherForm.authEmail;
+    delete safeTeacherForm.sessionVersion;
+    if (cleanUsername) {
+      safeTeacherForm.portalUsername = cleanUsername;
+    } else if (!isNew || form.hasPortalAccount) {
+      delete safeTeacherForm.portalUsername;
+    }
+    if (cleanEmail) {
+      safeTeacherForm.email = cleanEmail;
+    }
+    const payload = {
+      ...safeTeacherForm,
+      name: displayName,
+      englishName: displayName,
+      availability: summary,
+      isPlaceholder: false, // Verified real teacher added by admin
+    };
+    const res = await fetch("/api/admin/resource/teachers", {
+      method: isNew || !form.id ? "POST" : "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "Failed to save teacher profile.");
+    const resolvedId = json.item?.id || json.id || form.id || "";
+    const saved = { ...(json.item || form), id: resolvedId } as TeacherProfile;
+    setIsNew(false);
+    setForm((prev) => ({
+      ...prev,
+      ...saved,
+      id: resolvedId,
+      portalUsername: saved.portalUsername || prev.portalUsername || cleanUsername || "",
+      email: saved.email ?? prev.email ?? cleanEmail,
+    }));
+    return saved;
+  };
+
+  const issueTeacherPasswordReset = async (
+    teacherId?: string,
+    portalUsername?: string,
+    email?: string,
+    options?: { saveModalFirst?: boolean }
+  ) => {
+    const workingId = teacherId || form.id || "";
+    setIssuingResetId(workingId || "saving-new");
     setGeneratedTempCreds(null);
-    const targetTeacher = teachers.find((t) => t.id === teacherId) || form;
     try {
+      let targetId = workingId;
+      let targetHasAccount = Boolean((teachers.find((t) => t.id === targetId) || form)?.hasPortalAccount);
+      let targetUsername = portalUsername;
+      let targetEmail = email;
+
+      if (options?.saveModalFirst || !targetId) {
+        const saved = await persistTeacherRecord();
+        if (!saved?.id) {
+          setIssuingResetId(null);
+          return;
+        }
+        targetId = saved.id;
+        targetHasAccount = Boolean(saved.hasPortalAccount ?? form.hasPortalAccount);
+        targetUsername = saved.portalUsername || form.portalUsername || targetUsername;
+        targetEmail = saved.email || saved.authEmail || form.email || targetEmail;
+      }
+
       const res = await fetch("/api/admin/portal-credentials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: targetTeacher?.hasPortalAccount ? "reset" : "admit",
+          action: targetHasAccount ? "reset" : "admit",
           role: "teacher",
-          recordId: teacherId,
-          portalUsername,
-          portalEmail: email,
+          recordId: targetId,
+          portalUsername: targetUsername,
+          portalEmail: targetEmail,
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to generate temporary password.");
-      setForm((prev) =>
-        prev.id === teacherId
-          ? {
-              ...prev,
-              portalUsername: json.portalUsername || prev.portalUsername,
-              authEmail: json.authEmail || prev.authEmail,
-              hasPortalAccount: true,
-              mustChangePassword: true,
-              sessionVersion: json.sessionVersion ?? prev.sessionVersion,
-            }
-          : prev
+
+      const syncedUsername = json.portalUsername || targetUsername || "";
+      const syncedAuthEmail = json.authEmail || targetEmail || "";
+      setForm((prev) => ({
+        ...prev,
+        id: targetId,
+        portalUsername: syncedUsername,
+        authEmail: syncedAuthEmail,
+        hasPortalAccount: true,
+        mustChangePassword: true,
+        sessionVersion: json.sessionVersion ?? prev.sessionVersion,
+      }));
+      setTeachers((prev) =>
+        prev.map((t) =>
+          t.id === targetId
+            ? {
+                ...t,
+                portalUsername: syncedUsername,
+                authEmail: syncedAuthEmail,
+                hasPortalAccount: true,
+                mustChangePassword: true,
+                sessionVersion: json.sessionVersion ?? t.sessionVersion,
+              }
+            : t
+        )
       );
       if (json.tempPassword) {
         setGeneratedTempCreds({
           tempPassword: json.tempPassword,
           expiresAt: json.expiresAt || "",
           whatsappUrl: json.whatsappUrl || "",
-          portalUsername: json.portalUsername || portalUsername || "",
+          portalUsername: syncedUsername,
         });
       }
       showToast("success", json.message || "One-time temporary password issued.");
@@ -250,47 +346,18 @@ export default function AdminTeachersPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const displayName = form.englishName || form.name || "";
-    if (!displayName) {
-      showToast("error", "Teacher full name is required.");
-      return;
-    }
-
     setSaving(true);
     try {
-      const slots = form.availabilitySlots || [];
-      const summary =
-        slots.length > 0
-          ? slots.map((s) => `${s.day} ${format24hTo12h(s.startTime)}-${format24hTo12h(s.endTime)}`).join(", ")
-          : form.availability;
-      const safeTeacherForm = { ...form } as Record<string, any>;
-      delete safeTeacherForm.hasPortalAccount;
-      delete safeTeacherForm.mustChangePassword;
-      delete safeTeacherForm.tempPasswordExpiresAt;
-      delete safeTeacherForm.authUid;
-      delete safeTeacherForm.authEmail;
-      delete safeTeacherForm.sessionVersion;
-      if (form.hasPortalAccount && !String(form.portalUsername || "").trim()) {
-        delete safeTeacherForm.portalUsername;
+      const saved = await persistTeacherRecord();
+      if (!saved) {
+        setSaving(false);
+        return;
       }
-      const payload = {
-        ...safeTeacherForm,
-        name: displayName,
-        englishName: displayName,
-        availability: summary,
-        isPlaceholder: false, // Verified real teacher added by admin
-      };
-      const res = await fetch("/api/admin/resource/teachers", {
-        method: isNew ? "POST" : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) throw new Error("Save failed");
-      showToast("success", `Teacher profile "${displayName}" saved.`);
+      showToast("success", `Teacher profile "${saved.name}" saved.`);
       setModalOpen(false);
       await loadData();
-    } catch {
-      showToast("error", "Failed to save teacher profile.");
+    } catch (err: any) {
+      showToast("error", err?.message || "Failed to save teacher profile.");
     } finally {
       setSaving(false);
     }
@@ -352,6 +419,7 @@ export default function AdminTeachersPage() {
         <button
           onClick={() => {
             setIsNew(true);
+            setGeneratedTempCreds(null);
             setForm({ ...EMPTY_TEACHER, displayOrder: teachers.length + 1 });
             setModalOpen(true);
           }}
@@ -1004,25 +1072,30 @@ export default function AdminTeachersPage() {
                       Teacher Portal Access (WhatsApp One-Time Temp Password)
                     </span>
                   </div>
-                  {!isNew && form.id && (
-                    <button
-                      type="button"
-                      disabled={issuingResetId === form.id}
-                      onClick={() =>
-                        issueTeacherPasswordReset(form.id!, form.portalUsername, form.email || form.authEmail)
-                      }
-                      className="text-[11px] font-bold px-3 py-1 rounded-lg bg-brand-deep hover:bg-brand-emerald text-white flex items-center gap-1 disabled:opacity-50"
-                    >
-                      <Key className="w-3 h-3 text-brand-gold" />
-                      <span>
-                        {issuingResetId === form.id
-                          ? "Generating..."
-                          : form.hasPortalAccount
-                          ? "Reset Password (1-Time Temp)"
-                          : "Generate 1-Time Onboarding Password"}
-                      </span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={issuingResetId !== null}
+                    onClick={() =>
+                      issueTeacherPasswordReset(
+                        form.id,
+                        form.portalUsername,
+                        form.email || form.authEmail,
+                        { saveModalFirst: true }
+                      )
+                    }
+                    className="text-[11px] font-bold px-3 py-1 rounded-lg bg-brand-deep hover:bg-brand-emerald text-white flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <Key className="w-3 h-3 text-brand-gold" />
+                    <span>
+                      {issuingResetId !== null
+                        ? "Saving & Generating..."
+                        : form.hasPortalAccount
+                        ? "Save & Reset 1-Time Password"
+                        : isNew || !form.id
+                        ? "Save Teacher & Issue 1-Time Password"
+                        : "Save & Generate 1-Time Password"}
+                    </span>
+                  </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1159,12 +1232,12 @@ export default function AdminTeachersPage() {
                     onClick={() => setModalOpen(false)}
                     className="px-4 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 font-semibold"
                   >
-                    Cancel
+                    {generatedTempCreds ? "Done" : "Cancel"}
                   </button>
                   <button
                     type="submit"
-                    disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold"
+                    disabled={saving || issuingResetId !== null}
+                    className="px-5 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold disabled:opacity-50"
                   >
                     {saving ? "Saving..." : "Save Teacher"}
                   </button>

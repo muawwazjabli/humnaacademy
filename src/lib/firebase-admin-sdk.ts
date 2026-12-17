@@ -348,7 +348,7 @@ export async function adminCreateOrGetPortalAuthUser(params: {
   role: "student" | "teacher";
   recordId: string;
   explicitInitialPassword?: string;
-}): Promise<{ success: boolean; uid?: string; email?: string; error?: string }> {
+}): Promise<{ success: boolean; uid?: string; email?: string; createdNew?: boolean; error?: string }> {
   const cleanEmail = params.email.trim().toLowerCase();
   const existing = await adminLookupAuthUserByEmail(cleanEmail);
   if (existing) {
@@ -357,7 +357,7 @@ export async function adminCreateOrGetPortalAuthUser(params: {
       recordId: params.recordId,
       isDemo: params.recordId === "student-demo" || params.recordId === "teacher-demo",
     });
-    return { success: true, uid: existing.uid, email: existing.email };
+    return { success: true, uid: existing.uid, email: existing.email, createdNew: false };
   }
 
   const token = await getAdminAccessToken();
@@ -398,7 +398,7 @@ export async function adminCreateOrGetPortalAuthUser(params: {
       recordId: params.recordId,
       isDemo: params.recordId === "student-demo" || params.recordId === "teacher-demo",
     });
-    return { success: true, uid, email: cleanEmail };
+    return { success: true, uid, email: cleanEmail, createdNew: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Provisioning error." };
   }

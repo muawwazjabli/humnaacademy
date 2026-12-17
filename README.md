@@ -1,4 +1,4 @@
-# Online Quran Academy — Model Website Template (`v1.3.3-template`)
+# Online Quran Academy — Model Website Template (`v1.3.4-template`)
 
 A production-ready, free-tier compatible **Next.js 14 + Firebase + Vercel** template for online Quran & Islamic education academies. Built to teach and deploy a complete academy website on **Firebase Spark (Free)** + **Vercel Hobby (Free)** without paid infrastructure dependencies.
 

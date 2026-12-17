@@ -208,6 +208,12 @@ function sanitizeModuleInput(cfg: ModuleConfig, raw: Record<string, any>): Recor
     if (cfg.allowedFields && !cfg.allowedFields.has(k)) continue;
     clean[k] = v;
   }
+  if (typeof clean.portalUsername === "string") {
+    clean.portalUsername = clean.portalUsername.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  }
+  if (typeof clean.email === "string") {
+    clean.email = clean.email.trim().toLowerCase();
+  }
   return clean;
 }
 
@@ -493,6 +499,10 @@ export async function PATCH(
     }
 
     const updates = sanitizeModuleInput(cfg, rawBody);
+    // Never overwrite a provisioned portalUsername with blank string during PATCH (I1)
+    if ((params.module === "students" || params.module === "teachers") && updates.portalUsername === "") {
+      delete updates.portalUsername;
+    }
 
     if (params.module === "teachers") {
       const { publicData, privateData } = splitTeacherRecord({ ...updates, id });

@@ -114,6 +114,12 @@ export default function AdminStudentsPage() {
     const startTime = form.startTime || "17:00";
     const durationMinutes = Number(form.durationMinutes || 30);
 
+    const cleanUsername = String(form.portalUsername || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, "");
+    const cleanEmail = String(form.email || "").trim().toLowerCase();
+
     // Strip server-managed Firebase Auth lifecycle fields so Save Student never invalidates an issued temp password or active session
     const safeForm = { ...form } as Record<string, any>;
     delete safeForm.hasPortalAccount;
@@ -123,8 +129,13 @@ export default function AdminStudentsPage() {
     delete safeForm.authEmail;
     delete safeForm.sessionVersion;
     delete safeForm.passwordUpdatedAt;
-    if (form.hasPortalAccount && !String(form.portalUsername || "").trim()) {
+    if (cleanUsername) {
+      safeForm.portalUsername = cleanUsername;
+    } else if (!isNew || form.hasPortalAccount) {
       delete safeForm.portalUsername;
+    }
+    if (cleanEmail) {
+      safeForm.email = cleanEmail;
     }
 
     const syncedPayload = {
@@ -144,9 +155,19 @@ export default function AdminStudentsPage() {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "Failed to save student.");
-    const saved = (json.item || { ...form, id: json.id || form.id }) as StudentRecord;
+    const resolvedId = json.item?.id || json.id || form.id || "";
+    const saved = {
+      ...(json.item || form),
+      id: resolvedId,
+    } as StudentRecord;
     setIsNew(false);
-    setForm((prev) => ({ ...prev, ...saved, id: saved.id || prev.id }));
+    setForm((prev) => ({
+      ...prev,
+      ...saved,
+      id: resolvedId,
+      portalUsername: saved.portalUsername || prev.portalUsername || cleanUsername || "",
+      email: saved.email ?? prev.email ?? cleanEmail,
+    }));
     return saved;
   };
 
@@ -194,24 +215,41 @@ export default function AdminStudentsPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to generate temporary password.");
 
-      // Sync modal and profile state immediately so subsequent Save Student never reverts portalUsername or Auth metadata
+      // Sync modal, list, and profile state immediately so subsequent Save Student never reverts portalUsername or Auth metadata
+      const syncedUsername = json.portalUsername || targetUsername || "";
+      const syncedAuthEmail = json.authEmail || targetEmail || "";
+      const syncedMustChange = json.mustChangePassword ?? !json.linkedParentAccount;
       setForm((prev) => ({
         ...prev,
         id: targetId,
-        portalUsername: json.portalUsername || prev.portalUsername || "",
-        authEmail: json.authEmail || prev.authEmail || "",
+        portalUsername: syncedUsername,
+        authEmail: syncedAuthEmail,
         hasPortalAccount: true,
-        mustChangePassword: json.mustChangePassword ?? !json.linkedParentAccount,
+        mustChangePassword: syncedMustChange,
         sessionVersion: json.sessionVersion ?? prev.sessionVersion,
       }));
+      setStudents((prev) =>
+        prev.map((s) =>
+          s.id === targetId
+            ? {
+                ...s,
+                portalUsername: syncedUsername,
+                authEmail: syncedAuthEmail,
+                hasPortalAccount: true,
+                mustChangePassword: syncedMustChange,
+                sessionVersion: json.sessionVersion ?? s.sessionVersion,
+              }
+            : s
+        )
+      );
       setProfileView((prev) =>
         prev && prev.id === targetId
           ? {
               ...prev,
-              portalUsername: json.portalUsername || prev.portalUsername,
-              authEmail: json.authEmail || prev.authEmail,
+              portalUsername: syncedUsername,
+              authEmail: syncedAuthEmail,
               hasPortalAccount: true,
-              mustChangePassword: json.mustChangePassword ?? !json.linkedParentAccount,
+              mustChangePassword: syncedMustChange,
               sessionVersion: json.sessionVersion ?? prev.sessionVersion,
             }
           : prev
@@ -1267,12 +1305,12 @@ export default function AdminStudentsPage() {
                   onClick={() => setModalOpen(false)}
                   className="px-4 py-2 rounded-xl border border-gray-200 dark:border-emerald-800 font-semibold"
                 >
-                  Cancel
+                  {generatedTempCreds ? "Done" : "Cancel"}
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold"
+                  disabled={saving || issuingResetId !== null}
+                  className="px-5 py-2 rounded-xl bg-brand-deep hover:bg-brand-emerald text-white font-bold disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save Student"}
                 </button>
